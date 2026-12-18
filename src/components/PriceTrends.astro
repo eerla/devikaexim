@@ -9,6 +9,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </div>
 
   <div class="chart-legend" id="chartLegend"></div>
+  <p id="trendStatus" role="status" hidden></p>
   <div class="chart-wrapper">
     <canvas id="priceChart" aria-label="Line chart of monthly average chilli prices in INR per quintal for Teja, Sannam, Byadgi, 341, DD, and Armoor varieties from 2019 to 2026"></canvas>
   </div>
@@ -45,6 +46,15 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       }
     }
 
+    var currentChart = null;
+    var status = document.getElementById('trendStatus');
+    function unavailable() {
+      if (currentChart) return;
+      status.hidden = false;
+      status.textContent = 'Price trends are temporarily unavailable.';
+      document.getElementById('priceChart').parentElement.hidden = true;
+    }
+
     function waitForChart(callback, maxWait) {
       maxWait = maxWait || 5000;
       var start = Date.now();
@@ -54,7 +64,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
         } else if (Date.now() - start < maxWait) {
           setTimeout(check, 100);
         } else {
-          console.error('Chart.js failed to load after waiting');
+          unavailable();
         }
       }
       check();
@@ -62,28 +72,31 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
 
     var cacheKey = 'devikaexim:trends:all';
     var cached = getCached(cacheKey, 3600000); // 1 hour
-    if (cached) {
-      waitForChart(function() { renderChart(cached); });
-    }
+    var latest = cached;
+    if (cached) waitForChart(function() { renderChart(latest); });
 
     fetch(API_URL + '/api/prices/trends')
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        if (!r.ok) throw new Error('Trend request failed');
+        return r.json();
+      })
       .then(function(resp) {
+        if (!resp.data?.length) return unavailable();
         setCached(cacheKey, resp);
+        if (currentChart && JSON.stringify(cached) === JSON.stringify(resp)) return;
+        latest = resp;
         waitForChart(function() { renderChart(resp); });
       })
       .catch(function(err) {
+        unavailable();
         console.error('Failed to load trends:', err);
       });
 
-    var currentChart = null;
-
     function renderChart(resp) {
-      if (window.__devikaeximTrendsRendered) return;
-      window.__devikaeximTrendsRendered = true;
-
       var raw = resp.data || [];
-      if (!raw.length) return;
+      if (!raw.length) return unavailable();
+      status.hidden = true;
+      document.getElementById('priceChart').parentElement.hidden = false;
 
       var months = raw.map(function(r) { return r.month; });
       var uniqueMonths = Array.from(new Set(months)).sort();
@@ -93,6 +106,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       var dashes = [[], [6,3], [2,2], [8,3,2,3], [4,4], [1,3]];
 
       var legendEl = document.getElementById('chartLegend');
+      legendEl.replaceChildren();
       varieties.forEach(function(v, i) {
         var span = document.createElement('span');
         span.style.cssText = 'display:flex;align-items:center;gap:6px;margin-right:16px;font-size:13px;color:#555;';

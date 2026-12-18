@@ -126,107 +126,6 @@ function generateBlogs() {
 
 document.addEventListener('DOMContentLoaded', generateBlogs);
 
-// google sheets - price table
-// const API_KEY = 'AIzaSyALCAlXw5hTzOLbsZDc2i31vJb5hTZ5Pq8';
-const API_KEY = 'AIzaSyALCAlXw5hTzOLbsZDc2i31vJb5hTZ5Pq8'; 
-const SPREADSHEET_ID = '1ntdLZUDLOj8cAfd6vessJ8-ENsbOBu05KuVtiELkq0Y';
-const RANGE = 'chilli_prices!A:C'; // Adjust this range based on your data structure
-
-// async function fetchDailyPrices() {
-//   const cacheKey = 'cachedDailyPrices';
-//   const cacheTimeKey = 'cacheTime';
-//   const cacheDuration = 7500*60*1000; // Cache for 1 week
-
-//   // Check if cached data exists and is still valid
-//   const cachedPrices = localStorage.getItem(cacheKey);
-//   const cachedTime = localStorage.getItem(cacheTimeKey);
-  
-//   if (cachedPrices && cachedTime && (Date.now() - cachedTime < cacheDuration)) {
-//       // If valid cache is available, use it
-//       displayPrices(JSON.parse(cachedPrices));
-//   } else {
-//       // Fetch new prices from Google Sheets API
-//       const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${RANGE}?key=${API_KEY}`;
-      
-//       try {
-//           const response = await fetch(url);
-//           const data = await response.json();
-
-//           // Cache the fetched prices and the current time
-//           localStorage.setItem(cacheKey, JSON.stringify(data.values));
-//           localStorage.setItem(cacheTimeKey, Date.now());
-
-//           displayPrices(data.values);
-//       } catch (error) {
-//           console.error('Error fetching prices:', error);
-//       }
-//   }
-// }
-
-async function fetchDailyPrices() {
-  const cacheKey = 'cachedDailyPrices';
-  const cacheTimeKey = 'cacheTime';
-  const cacheDuration = 7 * 24 * 60 * 60 * 1000; // 1 week
-
-  const pricesContainer = document.getElementById('daily-prices');
-  if (!pricesContainer) return;
-
-  const cachedPrices = localStorage.getItem(cacheKey);
-  const cachedTime = Number(localStorage.getItem(cacheTimeKey));
-
-  // Safe-parse cached JSON only when it looks valid
-  if (cachedPrices && cachedPrices !== 'undefined' && cachedTime && (Date.now() - cachedTime < cacheDuration)) {
-    try {
-      const parsed = JSON.parse(cachedPrices);
-      if (Array.isArray(parsed) && parsed.length) {
-        displayPrices(parsed);
-        return;
-      }
-    } catch (err) {
-      console.warn('Invalid cachedDailyPrices JSON, refetching:', err);
-      // fall through to fetch
-    }
-  }
-
-  // Fetch fresh data
-  const url = `https://sheets.googleapis.com/v4/spreadsheets/${SPREADSHEET_ID}/values/${RANGE}?key=${API_KEY}`;
-  try {
-    const response = await fetch(url);
-    const data = await response.json();
-    const values = Array.isArray(data.values) ? data.values : [];
-
-    localStorage.setItem(cacheKey, JSON.stringify(values));
-    localStorage.setItem(cacheTimeKey, String(Date.now()));
-
-    displayPrices(values);
-  } catch (error) {
-    console.error('Error fetching prices:', error);
-    pricesContainer.textContent = 'Daily prices are currently unavailable.';
-  }
-}
-
-//  curl.exe -i "https://sheets.googleapis.com/v4/spreadsheets/<SPREADSHEET_ID>/values/chilli_prices!A:C?key=AIzaSyALCAlXw5hTzOLbsZDc2i31vJb5hTZ5Pq8"
-// Function to display prices on the webpage
-function displayPrices(prices) {
-  const pricesContainer = document.getElementById('daily-prices');
-  let html = '<table class="prices-table">';
-  
-  html += '<thead><tr><th>Chilli Type</th><th>Variety</th><th>Price per Qtl (₹)</th></tr></thead>'; // Add table headers
-  html += '<tbody>';
-
-  prices.forEach(row => {
-      html += `<tr class="price-row"><td class="price-type">${row[0]}</td><td class="price-variety">${row[1]}</td><td class="price-price">${row[2]}</td></tr>`;
-  });
-
-  html += '</tbody></table>';
-  
-  if (pricesContainer) {
-      // Append the HTML to the container
-      pricesContainer.innerHTML = html;
-  }
-}
-//=========
-
 const products = [
   {
     title : "Teja S17 Dried Red Chilli",
@@ -501,31 +400,6 @@ function createProductPageContent() {
 }
 createProductPageContent();
 
-// google translate
-document.addEventListener("DOMContentLoaded", function () {
-
-  // Dynamically load Google Translate script
-  function loadGoogleTranslateScript() {
-      let script = document.createElement('script');
-      script.type = 'text/javascript';
-      script.src = '//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
-      document.body.appendChild(script);
-  }
-
-  // Load the Google Translate script after the page loads
-  loadGoogleTranslateScript();
-});
-
-// Define the googleTranslateElementInit function globally so that the API can access it
-function googleTranslateElementInit() {
-  new google.translate.TranslateElement({
-      pageLanguage: 'en',
-      includedLanguages: 'te,hi,kn,ta,ml,es',  // Telugu, Hindi, Kannada, Tamil, Malayalam, Spanish
-      layout: google.translate.TranslateElement.InlineLayout.SIMPLE,
-      autoDisplay: false
-  }, 'google_translate_element');
-}
-
 // Step 1: Define the badge data
 const badgesData = [
   {
@@ -593,52 +467,31 @@ function generateBadges() {
 // Step 3: Call the function to generate badges on page load
 window.addEventListener('load', generateBadges);
 
-// market prices
-var toggleHeading = document.getElementById('toggleHeading');
-
-if (toggleHeading) {
-  toggleHeading.addEventListener('click', function() {
-    var pricesTable = document.getElementById('daily-prices');
-    var arrow = document.querySelector('.arrow');
-
-    // Toggle the visibility of the prices table
-    pricesTable.classList.toggle('market-prices');
-
-    // Toggle the arrow rotation
-    arrow.classList.toggle('rotate');
-  });
-}
-
-
 // slider
-let currentSlide = 0;
-const slides = document.querySelectorAll('.slide');
-const totalSlides = slides.length;
-
-function showSlide(index) {
-  const sliderContainer = document.querySelector('.slider-container');
-  const slides = document.querySelectorAll('.slide'); // Ensure slides are selected
-
-  // Check if slides exist
-  if (slides.length > 0) {
-      const slideWidth = slides[0].clientWidth;
-      sliderContainer.style.transform = `translateX(${-slideWidth * index}px)`;
-  } 
+const slider = document.querySelector('.product-slider');
+if (slider) {
+  const track = slider.querySelector('.slider-container');
+  const slides = Array.from(track.querySelectorAll('.slide'));
+  let active = 0;
+  let timer;
+  function advance(step) {
+    active = (active + step + slides.length) % slides.length;
+    track.style.transform = 'translateX(' + (-100 * active) + '%)';
+    slides.forEach((slide, i) => slide.setAttribute('aria-hidden', String(i !== active)));
+  }
+  function resume() {
+    clearInterval(timer);
+    if (!slider.matches(':focus-within, :hover') && !window.matchMedia('(prefers-reduced-motion: reduce)').matches) {
+      timer = setInterval(() => advance(1), 5000);
+    }
+  }
+  slider.querySelectorAll('[data-step]').forEach(button => {
+    button.addEventListener('click', () => advance(Number(button.dataset.step)));
+  });
+  slider.addEventListener('mouseenter', () => clearInterval(timer));
+  slider.addEventListener('focusin', () => clearInterval(timer));
+  slider.addEventListener('mouseleave', resume);
+  slider.addEventListener('focusout', () => requestAnimationFrame(resume));
+  advance(0);
+  resume();
 }
-
-
-function nextSlide() {
-    currentSlide = (currentSlide + 1) % totalSlides;
-    showSlide(currentSlide);
-}
-
-function previousSlide() {
-    currentSlide = (currentSlide - 1 + totalSlides) % totalSlides;
-    showSlide(currentSlide);
-}
-
-
-setInterval(nextSlide, 5000); 
-// Auto-slide every 3 seconds
-// Fetch prices when the page loads
-window.onload = fetchDailyPrices;

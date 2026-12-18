@@ -1,16 +1,29 @@
 ---
+import '../styles/interior.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout
+<BaseLayout home quoteHref="/#enquire-form"
   title="Admin Parser - Devika Exim"
   description="Internal tool for parsing market reports."
   canonical="https://devikaexim.in/admin-parser.html"
 >
   <meta name="robots" content="noindex, nofollow" />
   <div class="admin-container">
-    <h1>Market Report Parser</h1>
-    <p class="admin-subtitle">Paste the raw Telegram text below. The parser will extract structured data and publish it to the website.</p>
+    <div class="dx-label">Market operations · Admin</div>
+    <h1>Market report <em>parser</em></h1>
+    <div class="admin-form notranslate" id="signInPanel">
+      <p id="authStatus" role="status">Checking admin sign-in…</p>
+      <div id="googleButton"></div>
+      <button type="button" id="retryAuth" class="clear-btn" hidden>Try again</button>
+      <noscript>Enable JavaScript to sign in.</noscript>
+    </div>
+    <div id="adminWorkspace" hidden>
+    <div class="admin-actions notranslate">
+      <span id="accountName"></span>
+      <button type="button" class="clear-btn" id="signOut">Sign out</button>
+    </div>
+    <p class="admin-subtitle">Paste a Telegram report or upload an image. Review the extracted prices and arrivals before publishing.</p>
 
     <div class="admin-form">
       <label for="raw">Raw Telegram Text</label>
@@ -66,81 +79,156 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         </div>
       </div>
     </div>
+    </div>
   </div>
 
-  <script is:inline src="/assets/js/parse-market-report.browser.js"></script>
   <script is:inline>
-    var API_URL = (typeof window !== 'undefined' && window.API_URL) ? window.API_URL : '';
+  (() => {
+    const API_URL = (window.API_URL || '').replace(/\/$/, '');
+    const workspace = document.getElementById('adminWorkspace');
+    const panel = document.getElementById('signInPanel');
+    const status = document.getElementById('authStatus');
+    const account = document.getElementById('accountName');
+    const retry = document.getElementById('retryAuth');
+    let credential = '';
+    let expiryTimer;
+    let loginAttempt = 0;
     var currentJson = '';
 
-    document.getElementById('parseBtn').addEventListener('click', function () {
-      var raw = document.getElementById('raw').value;
-      var errorBox = document.getElementById('errorBox');
-      var successBox = document.getElementById('successBox');
-      var previewArea = document.getElementById('previewArea');
-      var publishBtn = document.getElementById('publishBtn');
 
-      errorBox.style.display = 'none';
-      successBox.style.display = 'none';
+    var revision = 0;
+    function lock(message) {
+      loginAttempt++;
+      credential = '';
+      clearTimeout(expiryTimer);
+      workspace.hidden = true;
+      panel.hidden = false;
+      account.textContent = '';
+      status.textContent = message;
+      document.getElementById('raw').value = '';
+      document.getElementById('imgInput').value = '';
+      document.getElementById('pvTableBody').replaceChildren();
+      document.getElementById('pvJson').textContent = '';
+      resetPreview();
+    }
 
-      if (!raw.trim()) {
-        errorBox.textContent = 'Please paste some Telegram text first.';
-        errorBox.style.display = 'block';
-        previewArea.style.display = 'none';
-        publishBtn.style.display = 'none';
-        return;
-      }
-
-      parseBtn = document.getElementById('parseBtn');
-      parseBtn.disabled = true;
-      parseBtn.textContent = 'Parsing with AI...';
-
-      fetch(API_URL + '/api/reports/parse', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ raw_text: raw }),
-      })
-      .then(function(r) { return r.json(); })
-      .then(function(parsed) {
-        currentJson = JSON.stringify(parsed, null, 2);
-        window.currentRawText = raw;
-
-        errorBox.style.display = 'none';
-        previewArea.style.display = 'block';
-        publishBtn.style.display = 'inline-block';
-
-        document.getElementById('pvDate').textContent = parsed.report_date || '—';
-        document.getElementById('pvMarket').textContent = (parsed.market || 'Guntur') + ', ' + (parsed.state || 'Andhra Pradesh');
-        document.getElementById('pvArrivals').textContent = 'Non-AC: ' + (parsed.arrivals && parsed.arrivals.non_ac ? parsed.arrivals.non_ac : '—') + ' | AC: ' + (parsed.arrivals && parsed.arrivals.ac ? parsed.arrivals.ac : '—');
-        document.getElementById('pvPrices').textContent = (parsed.prices ? parsed.prices.length : 0) + ' varieties';
-        document.getElementById('pvStatus').textContent = parsed.market_status || '—';
-        document.getElementById('pvSummary').textContent = (parsed.summary ? parsed.summary.length : 0) + ' items';
-
-        var tbody = document.getElementById('pvTableBody');
-        tbody.innerHTML = '';
-        if (parsed.prices && parsed.prices.length) {
-          parsed.prices.forEach(function(p) {
-            var tr = document.createElement('tr');
-            tr.innerHTML = '<td>' + (p.category || '') + '</td><td>' + (p.variety || '') + '</td><td>₹' + (p.min || 0).toLocaleString() + '</td><td>₹' + (p.max || 0).toLocaleString() + '</td><td>' + (p.note || '—') + '</td>';
-            tbody.appendChild(tr);
-          });
-        } else {
-          tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #6b7280;">No prices found</td></tr>';
+    async function signIn(result) {
+      const attempt = ++loginAttempt;
+      status.textContent = 'Verifying your Google account…';
+      try {
+        const response = await fetch(API_URL + '/api/admin/me', {
+          headers: { Authorization: 'Bearer ' + result.credential },
+          cache: 'no-store', redirect: 'error'
+        });
+        const identity = await response.json();
+        if (attempt !== loginAttempt) return;
+        if (!response.ok || !identity.email || !identity.expires_at) {
+          lock(identity.detail || 'Sign-in failed. Try again.');
+          return;
         }
+        credential = result.credential;
+        account.textContent = 'Signed in as ' + identity.email;
+        workspace.hidden = false;
+        panel.hidden = true;
+        expiryTimer = setTimeout(() => lock('Your session expired. Sign in again.'),
+          Math.max(0, identity.expires_at * 1000 - Date.now()));
+      } catch {
+        if (attempt === loginAttempt) lock('Could not verify your account. Try signing in again.');
+      }
+    }
 
-        document.getElementById('pvJson').textContent = currentJson;
-      })
-      .catch(function(e) {
-        errorBox.textContent = 'Parse error: ' + (e.message || e);
-        errorBox.style.display = 'block';
-        previewArea.style.display = 'none';
-        publishBtn.style.display = 'none';
-      })
-      .finally(function() {
-        parseBtn.disabled = false;
-        parseBtn.textContent = 'Parse & Preview';
-      });
+    async function initializeLogin() {
+      try {
+        const config = await fetch(API_URL + '/api/admin/config', { cache: 'no-store' });
+        if (!config.ok) throw new Error();
+        const { client_id } = await config.json();
+        if (!client_id) throw new Error();
+        const script = document.createElement('script');
+        script.src = 'https://accounts.google.com/gsi/client';
+        await new Promise((resolve, reject) => {
+          script.onload = resolve;
+          script.onerror = reject;
+          document.head.appendChild(script);
+        });
+        const googleId = window.google.accounts.id;
+        googleId.initialize({ client_id, callback: signIn, auto_select: false });
+        googleId.renderButton(document.getElementById('googleButton'), {
+          theme: 'outline', size: 'large', text: 'signin_with'
+        });
+        status.textContent = 'Sign in with an approved Google account to manage reports.';
+      } catch {
+        status.textContent = 'Admin sign-in is unavailable. Check your connection or contact the administrator.';
+        retry.hidden = false;
+      }
+    }
+    retry.addEventListener('click', () => location.reload());
+    document.getElementById('signOut').addEventListener('click', () => {
+      lock('Signed out. Sign in with an approved Google account.');
+      window.google.accounts.id.disableAutoSelect();
     });
+    window.addEventListener('pagehide', () => {
+      if (credential) lock('Sign in again to manage reports.');
+    });
+    initializeLogin();
+
+    async function reportRequest(path, body) {
+      if (!credential) throw new Error('Sign in to manage reports.');
+      const session = credential;
+      const response = await fetch(API_URL + path, {
+        method: 'POST', redirect: 'error', body,
+        headers: { 'Content-Type': 'application/json', Authorization: 'Bearer ' + session }
+      });
+      if (session === credential && [401, 403].includes(response.status)) {
+        lock(response.status === 403 ? 'Admin access denied.' : 'Your session expired. Sign in again.');
+      }
+      return response;
+    }
+    function resetPreview() {
+      revision++;
+      currentJson = '';
+      document.getElementById('previewArea').style.display = 'none';
+      document.getElementById('publishBtn').style.display = 'none';
+      document.getElementById('successBox').style.display = 'none';
+      document.getElementById('errorBox').style.display = 'none';
+    }
+
+    async function parseReport(file) {
+      if (!credential) return;
+      resetPreview();
+      const request = revision;
+      const raw = document.getElementById('raw').value;
+      const error = document.getElementById('errorBox');
+      const image = file !== undefined;
+      const button = document.getElementById(image ? 'parseImgBtn' : 'parseBtn');
+      try {
+        if (image && !file) throw new Error('Please choose, paste, or drop an image first.');
+        if (!image && !raw.trim()) throw new Error('Please paste some Telegram text first.');
+        button.disabled = true;
+        button.textContent = image ? 'Reading image…' : 'Parsing with AI...';
+        const payload = image
+          ? { image_base64: await readFileAsBase64(file), filename: file.name || 'image.png' }
+          : { raw_text: raw };
+        if (request !== revision) return;
+        const response = await reportRequest(image ? '/api/reports/parse-image' : '/api/reports/parse',
+          JSON.stringify(payload));
+        const parsed = await response.json();
+        if (request !== revision) return;
+        if (!response.ok || !parsed?.report_date || !Array.isArray(parsed.prices)) {
+          throw new Error(parsed?.detail || 'Check the report date and prices before retrying.');
+        }
+        renderParsed(parsed);
+      } catch (e) {
+        if (request !== revision) return;
+        resetPreview();
+        error.textContent = e.message || 'Could not parse the report.';
+        error.style.display = 'block';
+      } finally {
+        button.disabled = false;
+        button.textContent = image ? 'Parse Image' : 'Parse & Preview';
+      }
+    }
+    document.getElementById('raw').addEventListener('input', resetPreview);
+    document.getElementById('parseBtn').addEventListener('click', () => parseReport());
 
     document.getElementById('publishBtn').addEventListener('click', function () {
       var errorBox = document.getElementById('errorBox');
@@ -153,16 +241,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         return;
       }
 
+      const publishing = revision;
       publishBtn.disabled = true;
       publishBtn.textContent = 'Publishing...';
 
-      fetch(API_URL + '/api/reports/json', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: currentJson,
-      })
+      reportRequest('/api/reports/json', currentJson)
       .then(function(r) { return r.json(); })
       .then(function(data) {
+        if (publishing !== revision) return;
         if (data.status === 'ok') {
           var msg = 'Published! ' + data.prices_count + ' prices saved for ' + data.report_date + '.';
           if (data.historical_rows_written) {
@@ -187,6 +273,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         }
       })
       .catch(function(e) {
+        if (publishing !== revision) return;
         errorBox.textContent = 'Publish failed: ' + (e.message || e);
         errorBox.style.display = 'block';
         publishBtn.disabled = false;
@@ -205,7 +292,10 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     function renderParsed(parsed) {
       currentJson = JSON.stringify(parsed, null, 2);
-      window.currentRawText = '';
+      const publish = document.getElementById('publishBtn');
+      publish.disabled = false;
+      publish.textContent = 'Publish to Website';
+      publish.style.background = '';
 
       document.getElementById('errorBox').style.display = 'none';
       document.getElementById('previewArea').style.display = 'block';
@@ -223,7 +313,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       if (parsed.prices && parsed.prices.length) {
         parsed.prices.forEach(function (p) {
           var tr = document.createElement('tr');
-          tr.innerHTML = '<td>' + (p.category || '') + '</td><td>' + (p.variety || '') + '</td><td>₹' + (p.min || 0).toLocaleString() + '</td><td>₹' + (p.max || 0).toLocaleString() + '</td><td>' + (p.note || '—') + '</td>';
+          [p.category, p.variety, '₹' + (p.min ?? 0).toLocaleString(), '₹' + (p.max ?? 0).toLocaleString(), p.note || '—'].forEach(value => {
+            tr.insertCell().textContent = value ?? '';
+          });
           tbody.appendChild(tr);
         });
       } else {
@@ -233,57 +325,18 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       document.getElementById('pvJson').textContent = currentJson;
     }
 
-    async function parseImageFile(file) {
-      var errorBox = document.getElementById('errorBox');
-      var parseImgBtn = document.getElementById('parseImgBtn');
-
-      if (!file) {
-        errorBox.textContent = 'Please choose, paste, or drop an image first.';
-        errorBox.style.display = 'block';
-        return;
-      }
-
-      var base64;
-      try {
-        base64 = await readFileAsBase64(file);
-      } catch (err) {
-        errorBox.textContent = 'Could not read the image file.';
-        errorBox.style.display = 'block';
-        return;
-      }
-
-      errorBox.style.display = 'none';
-      parseImgBtn.disabled = true;
-      parseImgBtn.textContent = 'Reading image…';
-
-      fetch(API_URL + '/api/reports/parse-image', {
-        method: 'POST',
-        headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ image_base64: base64, filename: file.name || 'image.png' })
-      })
-        .then(function (r) { return r.json(); })
-        .then(renderParsed)
-        .catch(function (e) {
-          errorBox.textContent = 'Image parse error: ' + (e.message || e);
-          errorBox.style.display = 'block';
-        })
-        .finally(function () {
-          parseImgBtn.disabled = false;
-          parseImgBtn.textContent = 'Parse Image';
-        });
-    }
-
     document.getElementById('parseImgBtn').addEventListener('click', function () {
       var fileInput = document.getElementById('imgInput');
-      parseImageFile(fileInput.files && fileInput.files.length ? fileInput.files[0] : null);
+      parseReport(fileInput.files && fileInput.files.length ? fileInput.files[0] : null);
     });
 
     document.getElementById('imgInput').addEventListener('change', function (e) {
-      if (e.target.files && e.target.files.length) parseImageFile(e.target.files[0]);
+      if (e.target.files && e.target.files.length) parseReport(e.target.files[0]);
     });
 
     // Paste an image from clipboard (Ctrl/Cmd+V) anywhere on the page
     document.addEventListener('paste', function (e) {
+      if (!credential) return;
       var items = (e.clipboardData && e.clipboardData.items) || [];
       for (var i = 0; i < items.length; i++) {
         if (items[i].type && items[i].type.indexOf('image/') === 0) {
@@ -292,7 +345,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             var dt = new DataTransfer();
             dt.items.add(blob);
             document.getElementById('imgInput').files = dt.files;
-            parseImageFile(blob);
+            parseReport(blob);
           }
           break;
         }
@@ -302,6 +355,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     // Drag & drop an image anywhere on the page
     window.addEventListener('dragover', function (e) { e.preventDefault(); });
     window.addEventListener('drop', function (e) {
+      e.preventDefault();
+      if (!credential) return;
       if (e.dataTransfer && e.dataTransfer.files && e.dataTransfer.files.length) {
         var f = e.dataTransfer.files[0];
         if (f && f.type && f.type.indexOf('image/') === 0) {
@@ -309,7 +364,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           var dt = new DataTransfer();
           dt.items.add(f);
           document.getElementById('imgInput').files = dt.files;
-          parseImageFile(f);
+          parseReport(f);
         }
       }
     });
@@ -317,11 +372,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
     document.getElementById('clearBtn').addEventListener('click', function () {
       document.getElementById('raw').value = '';
-      document.getElementById('errorBox').style.display = 'none';
-      document.getElementById('successBox').style.display = 'none';
-      document.getElementById('previewArea').style.display = 'none';
-      document.getElementById('publishBtn').style.display = 'none';
-      currentJson = '';
+      document.getElementById('imgInput').value = '';
+      resetPreview();
     });
+  })();
   </script>
+  <style>
+    #adminWorkspace[hidden], #signInPanel[hidden], #retryAuth[hidden] { display: none !important; }
+    #accountName { align-self: center; overflow-wrap: anywhere; }
+    #googleButton { min-height: 44px; }
+  </style>
 </BaseLayout>

@@ -9,5 +9,10 @@ dist
 .env.*
 !.env.example
 api/key.json
+/env.yaml
+/secrets.yaml
 Devika_Exim_Guntur_Chilli_Intelligence_Platform_Implementation_Plan.md
 .venv
+/client_secret*.json
+__pycache__/
+*.py[cod]

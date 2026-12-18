@@ -1,29 +1,90 @@
 ---
 import BaseLayout from '../layouts/BaseLayout.astro';
-import ProductCard from '../components/ProductCard.astro';
+
+import EnquiryForm from '../components/EnquiryForm.astro';
 import products from '../data/products.json';
+
+const categories = ['All products', 'Whole chillies', 'Powder & flakes', 'Other spices'];
+// Only the seven whole chillies currently have dedicated routes in [slug].astro.
+const listings: Record<string, [string, string, number, string]> = {
+  teja: ['Teja S17', 'High heat · Earthy aroma', 1, 'TEJA'],
+  '334-sannam': ['334 Sannam', 'Medium heat · Fruity notes', 1, '334'],
+  byadgi: ['Byadgi', 'Very mild · Rich red colour', 1, 'BYADGI'],
+  '341': ['Guntur 341', 'Medium heat · Slender pods', 1, '341'],
+  no5: ['Guntur No. 5', 'Medium heat · Smoky aroma', 1, 'NO_5'],
+  armoor: ['Armoor', 'High heat · Smoky notes', 1, 'ARMOUR'],
+  dd: ['Devanur Deluxe', 'Mild to medium · Thick skin', 1, 'DD'],
+  'chilli-powder': ['Red chilli powder', 'Finely ground · Robust heat', 2, 'OTHER'],
+  turmeric: ['Turmeric', 'Warm and earthy · Golden yellow', 3, 'OTHER'],
+  'coriander-seeds': ['Coriander seeds', 'Nutty · Citrus notes', 3, 'OTHER'],
+  'chilli-flakes': ['Chilli flakes', 'Crushed chillies · Visible seeds', 2, 'OTHER'],
+};
 ---
 
-<BaseLayout
+<BaseLayout home
   title="Guntur Red Chillies Varieties - Teja, 334 Sannam, Byadgi, 341, DD | Devika Exim"
   description="Explore premium Guntur dried red chillies varieties: Teja S17, 334 Sannam, Byadgi, 341, No 5, Armoor, DD and chilli powder. Quality specifications, flavor profiles, and export-grade details from Guntur Mirchi Market."
   canonical="https://devikaexim.in/products.html"
 >
-  <!-- Product Description Section -->
-    <div class="product-section">
-      <div class="centered-heading">
-        <h1>Product <span>Details</span><span class="underline"></span></h1>
+  <div id="catalogue">
+    <div class="origin">Guntur · Andhra Pradesh, India</div>
+    <h1>Our chillies <em>&amp; spices</em></h1>
+    <p>Compare heat, colour and aroma to find the right variety for your order.</p>
+    <div class="filter-row">
+      <div role="group" aria-label="Product category">
+        {categories.map((label, index) => (
+          <button type="button" data-filter={index} aria-pressed={index === 0}>{label}</button>
+        ))}
       </div>
+      <span aria-live="polite" id="product-count">{products.length} products</span>
     </div>
-
-    <div class="intro-text" style="max-width: 960px; margin: 0 auto 32px; padding: 0 24px; text-align: center; color: #4b5563; line-height: 1.7;">
-      <p>Explore our complete range of premium Guntur dried red chillies and spices. Each variety has unique characteristics, heat levels, and uses. Click <strong>View Details</strong> on any product to learn more about its specifications, ASTA color values, and export availability.</p>
+    <div class="selection">
+      {products.map((product, index) => {
+        const [name, summary, category, variety] = listings[product.slug];
+        const [first, second] = product.slug === 'byadgi' ? [...product.images].reverse() : product.images;
+        return (
+          <article data-category={category}>
+            <img src={first} alt={name} loading={index < 3 ? 'eager' : 'lazy'} />
+            <h2>{name}</h2>
+            <p>{summary}</p>
+            <details>
+              <summary aria-label={`Details for ${name}`}>
+                <span>View details ↗</span><span>Close details −</span>
+              </summary>
+              <a href="#enquire-form" data-variety={variety} data-product={name}>Enquire now →</a>
+              <p>{product.description}</p>
+              <img src={second} loading="lazy" alt={`Another view of ${name}`} />
+              <dl>
+                {product.features.map(({feature, value}) => (
+                  <div><dt>{feature}</dt> <dd>{value}</dd></div>
+                ))}
+              </dl>
+              {category === 1 && <a href={`/${product.slug}.html`}>Open product page ↗</a>}
+            </details>
+          </article>
+        );
+      })}
     </div>
-
-    <!-- Product Cards Container -->
-    <div class="product-container">
-      {products.map(product => <ProductCard product={product} />)}
+    <div class="help">
+      <h2>Need help choosing a variety?</h2>
+      <a href="/contact.html">Talk to our team →</a>
     </div>
+  </div>
+    <!-- Enquiry Form -->
+    <section id="enquire-form" class="enquiry-section" style="padding: 40px 20px; background: #fafafa; margin-top: 48px;">
+      <div style="max-width: 700px; margin: 0 auto; text-align: center;">
+        <h3 style="color: #c0392b; margin-bottom: 8px;">Bulk Order Enquiry</h3>
+        <p style="color: #666; margin-bottom: 24px;">Need a custom quantity or specific variety? Fill out the form and we'll get back to you with pricing and availability.</p>
+        <EnquiryForm
+          sourcePage="products"
+          title=""
+          showVariety={true}
+          showGrade={true}
+          showQuantity={true}
+          buttonText="Submit Bulk Enquiry"
+        />
+      </div>
+    </section>
 
   <script type="application/ld+json" is:inline>
     {
@@ -46,4 +107,304 @@ import products from '../data/products.json';
       }
     }
   </script>
+  <script>
+    const catalogue = document.getElementById('catalogue')!;
+    const filters = catalogue.querySelectorAll<HTMLButtonElement>('[data-filter]');
+    const cards = catalogue.querySelectorAll<HTMLElement>('[data-category]');
+    filters.forEach(button => button.addEventListener('click', () => {
+      filters.forEach(item => item.setAttribute('aria-pressed', String(item === button)));
+      let count = 0;
+      cards.forEach(card => {
+        card.hidden = button.dataset.filter !== '0' && card.dataset.category !== button.dataset.filter;
+        if (!card.hidden) count++;
+      });
+      catalogue.querySelector('#product-count')!.textContent = count + (count === 1 ? ' product' : ' products');
+    }));
+
+    let suggestedMessage = '';
+    catalogue.querySelectorAll<HTMLAnchorElement>('[data-variety]').forEach(link => {
+      link.addEventListener('click', () => {
+        const variety = document.querySelector<HTMLSelectElement>('#enquire-form #variety');
+        const message = document.querySelector<HTMLTextAreaElement>('#enquire-form #message');
+        if (variety) variety.value = link.dataset.variety!;
+        if (message && (!message.value || message.value === suggestedMessage)) {
+          suggestedMessage = variety?.value === 'OTHER' ? `Please quote for ${link.dataset.product}.` : '';
+          message.value = suggestedMessage;
+        }
+      });
+    });
+  </script>
 </BaseLayout>
+
+<style is:global>
+.site-header:has(.home-quote) {
+  background: #fffdf8;
+}
+.site-header .home-quote {
+  background: #b42919;
+  color: white;
+  font: 600 14px Arial;
+  padding: 13px 16px;
+  border-radius: 7px;
+  text-decoration: none;
+}
+.site-header:has(.home-quote) .logo-link {
+  font: bold 23px Georgia;
+  letter-spacing: -1px;
+  color: #231e19;
+  gap: 6px;
+}
+.site-header:has(.home-quote) .nav-link {
+  font: bold 14px Arial;
+  padding: 10px;
+}
+body:has(#catalogue) :is(.whatsapp-button, .ordernow-button) {
+  width: 46px;
+  height: 46px;
+  right: 10px;
+}
+body:has(#catalogue) .ordernow-button {
+  bottom: 80px;
+}
+body:has(#catalogue) :is(.whatsapp-button, .ordernow-button) img {
+  width: 30px;
+  height: 30px;
+}
+@media (max-width: 960px) {
+  .site-header:has(.home-quote) .nav-link {
+    padding: 8px 5px;
+    font-size: 13px;
+  }
+  .site-header:has(.home-quote) .header-inner {
+    padding: 0 12px;
+  }
+  .site-header:has(.home-quote) .logo-link {
+    font-size: 19px;
+    gap: 2px;
+  }
+  .site-header .home-quote {
+    padding: 12px 10px;
+    font-size: 13px;
+  }
+}
+@media (max-width: 768px) {
+  .site-header .home-quote {
+    margin-left: auto;
+    margin-right: 54px;
+    white-space: nowrap;
+  }
+  body:has(#catalogue) .ordernow-button {
+    display: none;
+  }
+  body:has(#catalogue) .whatsapp-button {
+    position: fixed;
+    top: 15px;
+    bottom: auto;
+    right: 54px;
+    width: 40px;
+    height: 40px;
+    z-index: 1001;
+  }
+  .site-header:has(.home-quote) .logo-link {
+    font-size: 17px;
+  }
+  .site-header:has(.home-quote) .logo-img {
+    height: 32px;
+  }
+  .main-content:has(#catalogue) > * {
+    scroll-margin-top: 76px;
+  }
+}
+@media (max-width: 379px) {
+  .site-header:has(.home-quote) .logo-link span {
+    display: none;
+  }
+}
+body:has(#catalogue) {
+  background: #fffdf8;
+}
+.main-content:has(#catalogue) {
+  width: 100%;
+  max-width: 1400px;
+  padding: 70px 0 0 !important;
+  margin: auto;
+}
+#catalogue {
+  padding: max(44px, 4%) 5% 0;
+  font:
+    15px/1.6 Arial,
+    sans-serif;
+  color: #231e19;
+  text-align: left;
+}
+#catalogue .origin {
+  font: bold 11px Arial;
+  letter-spacing: 1.8px;
+  text-transform: uppercase;
+  color: #b42919;
+}
+#catalogue h1 {
+  font: normal clamp(38px, 5.9vw, 72px)/1.06 Georgia;
+  letter-spacing: -0.05em;
+  margin: 10px 0;
+}
+#catalogue em {
+  color: #b42919;
+}
+#catalogue p {
+  color: #62584e;
+  margin: 6px 0 12px;
+  font-size: inherit;
+  line-height: 1.55;
+}
+#catalogue .filter-row,
+#catalogue [role="group"],
+#catalogue .help {
+  display: flex;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 20px;
+}
+#catalogue .filter-row {
+  margin: 24px 0;
+  border-bottom: 1px solid #e6ded2;
+  justify-content: space-between;
+  color: #62584e;
+  font-size: 14px;
+}
+#catalogue button {
+  background: none;
+  color: inherit;
+  border: 0;
+  border-bottom: 2px solid transparent;
+  padding: 14px 0;
+  font: 600 14px Arial;
+  cursor: pointer;
+}
+#catalogue button[aria-pressed="true"] {
+  color: #b42919;
+  border-color: currentColor;
+}
+#catalogue .selection {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 28px 2vw;
+  align-items: start;
+}
+#catalogue article[hidden] {
+  display: none;
+}
+#catalogue img {
+  width: 100%;
+  aspect-ratio: 1.68;
+  object-fit: cover;
+  border-radius: 12px;
+  display: block;
+  margin-bottom: 14px;
+}
+#catalogue h2 {
+  font: normal clamp(23px, 2.6vw, 32px)/1.15 Georgia;
+  letter-spacing: -0.035em;
+  margin: 0;
+  color: inherit;
+}
+#catalogue article p {
+  font-size: 14px;
+  margin-bottom: 4px;
+}
+#catalogue summary,
+#catalogue a {
+  cursor: pointer;
+  display: inline-block;
+  color: #b42919;
+  font: 600 14px Arial;
+  padding: 12px 0;
+  text-decoration: none;
+}
+#catalogue summary::-webkit-details-marker {
+  display: none;
+}
+#catalogue summary:hover,
+#catalogue a:hover,
+#catalogue button:hover {
+  text-decoration: underline;
+}
+#catalogue details[open] summary span:first-child,
+#catalogue details:not([open]) summary span:last-child {
+  display: none;
+}
+#catalogue details a {
+  display: block;
+  width: fit-content;
+}
+#catalogue details img {
+  margin-top: 14px;
+}
+#catalogue dl {
+  font-size: 14px;
+  margin: 0;
+}
+#catalogue dl div {
+  padding: 7px 0;
+  border-bottom: 1px solid #e6ded2;
+}
+#catalogue dt,
+#catalogue dd {
+  display: inline;
+  margin: 0;
+}
+#catalogue dt {
+  margin-right: 6px;
+}
+#catalogue .help {
+  justify-content: space-between;
+  background: #253c30;
+  color: #fff9eb;
+  padding: 22px 5%;
+  margin: 32px -5.5556% 0;
+}
+#catalogue .help a {
+  color: inherit;
+}
+#enquire-form {
+  scroll-margin-top: 100px;
+}
+@media (max-width: 960px) {
+  #catalogue .selection {
+    grid-template-columns: repeat(2, minmax(0, 1fr));
+  }
+}
+@media (max-width: 768px) {
+  #catalogue {
+    padding-top: 28px;
+  }
+  #catalogue .filter-row {
+    gap: 8px;
+    padding-bottom: 10px;
+    margin-top: 14px;
+  }
+  #catalogue [role="group"] {
+    gap: 0 16px;
+  }
+  #catalogue button {
+    font-size: 13px;
+  }
+  #catalogue .help {
+    gap: 6px;
+  }
+}
+@media (max-width: 580px) {
+  #catalogue .selection {
+    grid-template-columns: 1fr;
+    gap: 22px;
+  }
+  #catalogue [role="group"] {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    width: 100%;
+  }
+  #catalogue button {
+    text-align: left;
+  }
+}
+</style>

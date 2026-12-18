@@ -3,9 +3,11 @@ interface Props {
   title: string;
   description: string;
   canonical?: string;
+  home?: boolean;
+  quoteHref?: string;
 }
 
-const { title, description, canonical = 'https://devikaexim.in' } = Astro.props;
+const { home = false, title, description, canonical = 'https://devikaexim.in' } = Astro.props;
 const API_URL = import.meta.env.PUBLIC_API_URL || '';
 ---
 
@@ -120,23 +122,26 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   <header class="site-header">
     <div class="header-inner">
       <a href="/" class="logo-link">
-        <img src="/assets/images/logo-no-bg.png" alt="Devika Exim Logo" class="logo-img" width="120" height="120" />
+        <img src="/assets/images/logo-no-bg.png" alt="Devika Exim Logo" class="logo-img" width="120" height="120" />{home && <span>Devika Exim</span>}
       </a>
       <nav class="main-nav" id="mainNav">
         <ul>
           <li><a href="/" class={"nav-link" + (Astro.url.pathname === '/' || Astro.url.pathname === '/index.html' ? ' active' : '')}>Home</a></li>
-          <li><a href="/products.html" class={"nav-link" + (Astro.url.pathname === '/products.html' ? ' active' : '')}>Product Description</a></li>
-          <li><a href="/about.html" class={"nav-link" + (Astro.url.pathname === '/about.html' ? ' active' : '')}>About Us</a></li>
-          <li><a href="/contact.html" class={"nav-link" + (Astro.url.pathname === '/contact.html' ? ' active' : '')}>Contact Us</a></li>
-          <li><a href="/blog.html" class={"nav-link" + (Astro.url.pathname === '/blog.html' ? ' active' : '')}>Our Blog</a></li>
-          <li><a href="/prices.html" class={"nav-link" + (Astro.url.pathname === '/prices.html' ? ' active' : '')}>Price History</a></li>
+          <li><a href="/products.html" class={"nav-link" + (Astro.url.pathname === '/products.html' ? ' active' : '')}>{home ? 'Products' : 'Product Description'}</a></li>
+          <li><a href="/about.html" class={"nav-link" + (Astro.url.pathname === '/about.html' ? ' active' : '')}>{home ? 'About us' : 'About Us'}</a></li>
+          <li><a href="/contact.html" class={"nav-link" + (Astro.url.pathname === '/contact.html' ? ' active' : '')}>{home ? 'Contact' : 'Contact Us'}</a></li>
+          <li><a href="/blog.html" class={"nav-link" + (Astro.url.pathname === '/blog.html' ? ' active' : '')}>{home ? 'Insights' : 'Our Blog'}</a></li>
+          <li><a href="/prices.html" class={"nav-link" + (Astro.url.pathname === '/prices.html' ? ' active' : '')}>{home ? 'Market prices' : 'Price History'}</a></li>
         </ul>
-      </nav>
-      <button class="mobile-toggle" id="mobileToggle" aria-label="Toggle navigation">
+      </nav>{home && <a class="home-quote" href={Astro.props.quoteHref ?? "#enquire-form"}>Get a quote ↗</a>}
+      <button class="mobile-toggle" id="mobileToggle" aria-label="Toggle navigation" aria-expanded="false" aria-controls="mainNav">
         <span class="toggle-bar"></span>
         <span class="toggle-bar"></span>
         <span class="toggle-bar"></span>
       </button>
+
+      <!-- Google Translate -->
+      <div id="google_translate_element" class="translate"></div>
     </div>
   </header>
 
@@ -146,21 +151,25 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </a>
 
   <!-- Order Now Button -->
-  <a onclick="zforms_open_window('https://forms.zohopublic.com/gunturredchillies1/form/Contactus/formperma/dRNXAbE0AMFcrUjQhR4AfgxQx3IIyKT0sUfu1ZbNWzY', 648, 700); return false;"
-    target="_blank" rel="noreferrer" title="Order now" aria-label="Order now" class="ordernow-button">
+  <a href="/#enquire-form" class="ordernow-button" title="Order now" aria-label="Order now">
     <img src="https://img.icons8.com/external-bearicons-detailed-outline-bearicons/100/external-Order-Now-miscellany-texts-and-badges-bearicons-detailed-outline-bearicons.png"
       alt="OrderNow" width="40" height="40" />
   </a>
 
-  <!-- Blog Button -->
-  <a href="/blog.html#blog-sections" class="blog-button">Need a tip?</a>
-
-  <!-- Google Translate -->
-  <div id="google_translate_element" class="translate"></div>
-
   <span id="api-url" style="display: none;">{import.meta.env.PUBLIC_API_URL || 'https://devikaexim-market-api-980117553890.asia-south1.run.app'}</span>
   <script is:inline>
     window.API_URL = document.getElementById('api-url').textContent;
+
+    // Google Translate initialization
+    window.googleTranslateElementInit = function() {
+      new google.translate.TranslateElement(
+        { pageLanguage: 'en', includedLanguages: 'en,hi,te,ta,ml,kn,bn,gu,mr,pa,or,ur,es', layout: google.translate.TranslateElement.InlineLayout.SIMPLE, autoDisplay: false },
+        'google_translate_element'
+      );
+    };
+    var gt = document.createElement('script');
+    gt.src = '//translate.google.com/translate_a/element.js?cb=googleTranslateElementInit';
+    document.head.appendChild(gt);
   </script>
 
   <!-- Main Content -->
@@ -170,8 +179,21 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
 
   <script src="/assets/js/index.js" is:inline></script>
   <script is:inline>
-    document.getElementById('mobileToggle').addEventListener('click', function () {
-      document.getElementById('mainNav').classList.toggle('nav-open');
+    const toggle = document.getElementById('mobileToggle');
+    const menu = document.getElementById('mainNav');
+    function setMenu(open) {
+      menu.classList.toggle('nav-open', open);
+      toggle.setAttribute('aria-expanded', String(open));
+    }
+    toggle.addEventListener('click', () => setMenu(!menu.classList.contains('nav-open')));
+    document.addEventListener('click', event => {
+      if (!toggle.contains(event.target) && menu.classList.contains('nav-open')) setMenu(false);
+    });
+    document.addEventListener('keydown', event => {
+      if (event.key === 'Escape' && menu.classList.contains('nav-open')) {
+        setMenu(false);
+        toggle.focus();
+      }
     });
   </script>
   <slot name="scripts" />

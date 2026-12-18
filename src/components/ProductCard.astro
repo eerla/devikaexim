@@ -14,10 +14,10 @@ const specs = features.slice(4);
   <div class="product-card-body">
     <div class="product-images">
       <div class="product-img">
-        <img src={product.images[0]} alt={product.title} width="400" height="500" loading="lazy" />
+        <img src={product.images[0]} alt={product.title} loading="lazy" />
       </div>
       <div class="product-img">
-        <img src={product.images[1]} alt={product.title} width="400" height="500" loading="lazy" />
+        <img src={product.images[1]} alt={product.title} loading="lazy" />
       </div>
     </div>
 
@@ -47,7 +47,7 @@ const specs = features.slice(4);
       )}
 
       <button type="button" class="enquire-btn"
-        onclick="zforms_open_window('https://forms.zohopublic.com/gunturredchillies1/form/Contactus/formperma/dRNXAbE0AMFcrUjQhR4AfgxQx3IIyKT0sUfu1ZbNWzY', 648, 700); return false;">
+        onclick="window.location.href = '/#enquire-form'; return false;">
         Enquire Now
       </button>
       {product.slug && (

@@ -12,7 +12,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </div>
 
   <div class="arrivals-card">
-    <h3>Today's Arrivals</h3>
+    <h3>Latest arrivals</h3>
     <div class="arrivals-grid">
       <div class="arrival-item">
         <span class="arrival-label">Non-AC</span>
@@ -26,7 +26,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </div>
 
   <div class="prices-table-wrapper">
-    <h3>Today's Prices</h3>
+    <h3>Latest prices</h3>
     <div class="table-scroll">
       <table class="market-prices-table">
         <thead>
@@ -95,12 +95,18 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
     }
 
     fetch(API_URL + '/api/prices/latest')
-      .then(function(r) { return r.json(); })
+      .then(function(r) {
+        if (!r.ok) throw new Error('Market report request failed');
+        return r.json();
+      })
       .then(function(data) {
         setCached(cacheKey, data);
         renderPrices(data);
       })
       .catch(function(err) {
+        if (cached) return;
+        document.getElementById('reportDate').textContent = 'Unavailable';
+        document.getElementById('marketSummaryList').textContent = 'Market summary unavailable';
         document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #991b1b;">Failed to load prices</td></tr>';
         console.error('Failed to fetch prices:', err);
       });
@@ -117,11 +123,21 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
         data.prices.forEach(function(p) {
           var tr = document.createElement('tr');
           var categoryClass = (p.category || '').toLowerCase().replace(/[^a-z]/g, '-');
-          tr.innerHTML = '<td><span class="badge ' + categoryClass + '">' + (p.category || '') + '</span></td>' +
-            '<td class="variety-name">' + (p.variety || '') + '</td>' +
-            '<td class="price">₹' + Number(p.min_price || p.min || 0).toLocaleString() + '</td>' +
-            '<td class="price">₹' + Number(p.max_price || p.max || 0).toLocaleString() + '</td>' +
-            '<td class="note">' + (p.note || '—') + '</td>';
+          const badge = document.createElement('span');
+          badge.className = 'badge ' + categoryClass;
+          badge.textContent = p.category || '';
+          tr.insertCell().appendChild(badge);
+          const values = [
+            ['variety-name', p.variety || ''],
+            ['price', '₹' + Number(p.min_price ?? p.min ?? 0).toLocaleString()],
+            ['price', '₹' + Number(p.max_price ?? p.max ?? 0).toLocaleString()],
+            ['note', p.note || '—']
+          ];
+          values.forEach(([className, text]) => {
+            const cell = tr.insertCell();
+            cell.className = className;
+            cell.textContent = text;
+          });
           tbody.appendChild(tr);
         });
       } else {

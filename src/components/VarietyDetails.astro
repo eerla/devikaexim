@@ -1,0 +1,47 @@
+---
+import products from '../data/products.json';
+
+interface Props {
+  variety: string;
+  description: string;
+  features?: Array<{ feature: string; value: string }>;
+  slug?: string;
+}
+const { variety, description, features = [], slug } = Astro.props;
+const product = products.find(item => item.slug === slug);
+const photo = product?.images[slug === 'byadgi' ? 1 : 0] ?? '/assets/images/home-img.jpg';
+const name = variety.replace(/ Dried Red Chilli$/i, '');
+---
+
+<div class="dx-split">
+  <div>
+    <a class="dx-label" href="/products.html">← All products</a>
+    <h1>{name}{product && <em> chilli</em>}</h1>
+    <p>{description}</p>
+    <div class="dx-actions">
+      <a class="dx-button" href="/#enquire-form">Request a quote →</a>
+      <a href="/prices.html">Market prices ↗</a>
+    </div>
+  </div>
+  <img class="dx-photo" src={photo} alt={variety} />
+</div>
+{features.length > 0 && (
+  <div class="dx-specs">
+    <h2>Specifications</h2>
+    <dl>
+      {features.map(({ feature, value }) => (
+        <div><dt>{feature}</dt><dd>{value}</dd></div>
+      ))}
+    </dl>
+  </div>
+)}
+<div class="dx-band">
+  <div>
+    <h2>Wholesale and export orders</h2>
+    <p>Ask about available grades, packaging, certification and shipping to your destination.</p>
+  </div>
+  <div class="dx-actions">
+    <a href="https://wa.me/918341339975" target="_blank" rel="noreferrer">Enquire on WhatsApp ↗</a>
+    <a href="/products.html">View all varieties →</a>
+  </div>
+</div>

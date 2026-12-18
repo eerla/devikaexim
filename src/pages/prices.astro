@@ -1,16 +1,18 @@
 ---
+import '../styles/interior.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
 
-<BaseLayout
+<BaseLayout home quoteHref="/#enquire-form"
   title="Guntur Chilli Price History - Red Chilli Rates & Trends | Devika Exim"
   description="Track historical price trends of Guntur dried red chillies varieties including Teja, 334 Sannam, Byadgi, 341, DD, and Armoor. Updated daily with market rates per quintal."
   canonical="https://devikaexim.in/prices.html"
 >
 
   <div class="price-history-container">
-    <h1>Price History</h1>
-    <p class="price-history-subtitle">Track price trends for Guntur chilli varieties over the last 5 years</p>
+    <div class="dx-label">Guntur Mirchi Yard · Price history</div>
+    <h1>Market <em>prices</em></h1>
+    <p class="price-history-subtitle">Compare daily maximum prices in rupees per quintal over a period of up to five years.</p>
 
     <div class="chart-controls">
       <div class="control-group">
@@ -76,9 +78,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         loadVarieties();
       });
 
+      function readPriceResponse(response) {
+        if (!response.ok) throw new Error('Price data unavailable');
+        return response.json();
+      }
+
       function loadVarieties() {
         fetch(API_URL + '/api/prices/varieties')
-          .then(function(r) { return r.json(); })
+          .then(readPriceResponse)
           .then(function(data) {
             var select = document.getElementById('varietySelect');
             select.innerHTML = '';
@@ -106,11 +113,13 @@ import BaseLayout from '../layouts/BaseLayout.astro';
                 drawChart();
               }
             } else {
+              document.getElementById('chart_div').textContent = 'No varieties available.';
               select.innerHTML = '<option value="">No varieties available</option>';
             }
           })
           .catch(function(err) {
             document.getElementById('varietySelect').innerHTML = '<option value="">Error loading varieties</option>';
+            document.getElementById('chart_div').textContent = 'Could not load varieties. Refresh to try again.';
             console.error('Failed to load varieties:', err);
           });
       }
@@ -119,6 +128,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         drawChart();
       });
 
+      // Google Charts renders at a fixed size. Redraw the current data on rotation.
+      var chartObserver;
+      var historyRequest = 0;
       function drawChart() {
         var select = document.getElementById('varietySelect');
         var daysSelect = document.getElementById('daysSelect');
@@ -132,6 +144,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         }
 
         errorBox.style.display = 'none';
+        const request = ++historyRequest;
+        if (chartObserver) chartObserver.disconnect();
         chartDiv.innerHTML = '<p class="chart-loading">Loading chart data...</p>';
 
         var parts = select.value.split('|');
@@ -147,12 +161,14 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         }
 
         fetch(API_URL + '/api/prices/history?variety=' + encodeURIComponent(variety) + '&days=' + days)
-          .then(function(r) { return r.json(); })
+          .then(readPriceResponse)
           .then(function(data) {
+            if (request !== historyRequest) return;
             setCached(cacheKey, data);
             renderChart(data, variety, grade);
           })
           .catch(function(err) {
+            if (request !== historyRequest) return;
             chartDiv.innerHTML = '<p style="text-align:center; padding: 40px; color: #991b1b;">Failed to load chart data</p>';
             console.error('Failed to fetch history:', err);
           });
@@ -190,99 +206,34 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           curveType: 'function',
           legend: { position: 'bottom' },
           hAxis: { title: 'Date' },
-          vAxis: { title: 'Price (Rs)' },
+          vAxis: { title: '₹ per quintal' },
           pointSize: 3,
           lineWidth: 2,
-          colors: ['#D21818'],
+          colors: ['#b42919'],
           chartArea: { left: 60, top: 40, right: 30, bottom: 80 }
         };
 
         var chart = new google.visualization.LineChart(chartDiv);
-        chart.draw(chartData, options);
+        function drawAtCurrentSize() {
+          var compact = chartDiv.clientWidth < 500;
+          options.chartArea.right = compact ? 12 : 30;
+          options.hAxis.showTextEvery = Math.max(1, Math.ceil(filtered.length / (compact ? 3 : 8)));
+          chart.draw(chartData, options);
+        }
+        drawAtCurrentSize();
+        if (window.ResizeObserver) {
+          if (chartObserver) chartObserver.disconnect();
+          var previousWidth = chartDiv.clientWidth;
+          chartObserver = new ResizeObserver(function() {
+            if (chartDiv.clientWidth !== previousWidth) {
+              previousWidth = chartDiv.clientWidth;
+              drawAtCurrentSize();
+            }
+          });
+          chartObserver.observe(chartDiv);
+        }
       }
     })();
   </script>
 
-  <style>
-    .price-history-container {
-      max-width: 1000px;
-      margin: 0 auto;
-      padding: 40px 20px;
-    }
-    .price-history-container h1 {
-      font-size: 2.5rem;
-      font-weight: 700;
-      color: #D21818;
-      margin-bottom: 8px;
-    }
-    .price-history-subtitle {
-      font-size: 1.1rem;
-      color: #555;
-      margin-bottom: 30px;
-    }
-    .chart-controls {
-      display: flex;
-      gap: 16px;
-      align-items: flex-end;
-      flex-wrap: wrap;
-      margin-bottom: 24px;
-      padding: 20px;
-      background: #fff;
-      border-radius: 10px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-    }
-    .control-group {
-      display: flex;
-      flex-direction: column;
-      gap: 6px;
-    }
-    .control-group label {
-      font-size: 0.85rem;
-      font-weight: 500;
-      color: #555;
-    }
-    .control-group select {
-      padding: 10px 14px;
-      font-size: 1rem;
-      border: 1px solid #ddd;
-      border-radius: 6px;
-      min-width: 220px;
-      background: #fff;
-    }
-    .chart-btn {
-      padding: 10px 24px;
-      font-size: 1rem;
-      font-weight: 500;
-      background: #D21818;
-      color: #fff;
-      border: none;
-      border-radius: 6px;
-      cursor: pointer;
-      transition: background 0.2s;
-    }
-    .chart-btn:hover {
-      background: #a81414;
-    }
-    .chart-wrapper {
-      background: #fff;
-      border-radius: 10px;
-      box-shadow: 0 2px 8px rgba(0,0,0,0.08);
-      padding: 20px;
-      min-height: 400px;
-    }
-    .chart-loading {
-      text-align: center;
-      padding: 120px 20px;
-      color: #6b7280;
-      font-size: 1.1rem;
-    }
-    .error-box {
-      padding: 16px;
-      background: #fee2e2;
-      border: 1px solid #fecaca;
-      border-radius: 8px;
-      color: #991b1b;
-      margin-top: 16px;
-    }
-  </style>
 </BaseLayout>

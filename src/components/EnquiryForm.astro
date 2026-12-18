@@ -1,0 +1,320 @@
+---
+interface Props {
+  sourcePage?: string;
+  title?: string;
+  showVariety?: boolean;
+  showGrade?: boolean;
+  showQuantity?: boolean;
+  buttonText?: string;
+}
+
+const {
+  sourcePage = 'home',
+  title = 'Get a Quote',
+  showVariety = true,
+  showGrade = true,
+  showQuantity = true,
+  buttonText = 'Submit Enquiry'
+} = Astro.props;
+
+---
+
+<div class="enquiry-form-container">
+  <h3 class="form-title">{title}</h3>
+
+  <form id="enquiry-form" class="enquiry-form" data-source-page={sourcePage}>
+    <div class="form-row">
+      <div class="form-group">
+        <label for="name">Name <span class="required">*</span></label>
+        <input type="text" id="name" name="name" required placeholder="Your name" maxlength="100">
+      </div>
+      <div class="form-group">
+        <label for="phone">Phone <span class="required">*</span></label>
+        <input type="tel" id="phone" name="phone" required placeholder="+91 XXXXX XXXXX" maxlength="20">
+      </div>
+    </div>
+
+    <div class="form-group">
+      <label for="email">Email</label>
+      <input type="email" id="email" name="email" placeholder="your@email.com" maxlength="100">
+    </div>
+
+    {showVariety && (
+      <div class="form-group">
+        <label for="variety">Chilli Variety</label>
+        <select id="variety" name="variety">
+          <option value="">Select variety</option>
+          <option value="TEJA">Teja (S17)</option>
+          <option value="341">341</option>
+          <option value="ARMOUR">Armour</option>
+          <option value="334">334 / Sannam</option>
+          <option value="BYADGI">Byadgi</option>
+          <option value="DD">DD (Devanur Deluxe)</option>
+          <option value="NO_5">No.5</option>
+          <option value="2043">2043</option>
+          <option value="BULLET">Bullet</option>
+          <option value="BANGARAM">Bangaram</option>
+          <option value="ROMI">ROMI</option>
+          <option value="CLASSIC">Classic</option>
+          <option value="SEED">Seed</option>
+          <option value="FATKI">Fatki</option>
+          <option value="OTHER">Other</option>
+        </select>
+      </div>
+    )}
+
+    {showGrade && (
+      <div class="form-group">
+        <label for="grade">Grade</label>
+        <select id="grade" name="grade">
+          <option value="">Select grade</option>
+          <option value="BEST">Best</option>
+          <option value="MEDIUM_BEST">Medium Best</option>
+          <option value="MEDIUM">Medium</option>
+          <option value="DELUXE">Deluxe</option>
+          <option value="SEED">Seed</option>
+          <option value="FATKI">Fatki</option>
+        </select>
+      </div>
+    )}
+
+    {showQuantity && (
+      <div class="form-row">
+        <div class="form-group">
+          <label for="quantity">Quantity (quintals)</label>
+          <input type="number" id="quantity" name="quantity_quintals" min="1" placeholder="e.g., 100" maxlength="6">
+        </div>
+        <div class="form-group">
+          <label for="location">Location / Delivery City</label>
+          <input type="text" id="location" name="location" placeholder="e.g., Vijayawada, Guntur" maxlength="100">
+        </div>
+      </div>
+    )}
+
+    <div class="form-group">
+      <label for="message">Message / Requirements</label>
+      <textarea id="message" name="message" rows="3" placeholder="Any specific requirements, delivery timeline, etc." maxlength="500"></textarea>
+    </div>
+
+    <input type="hidden" name="source_page" value={sourcePage}>
+
+    <button type="submit" class="submit-btn n-btn n-place-order-btn">
+      <span class="btn-text">{buttonText}</span>
+      <span class="btn-loading" hidden>Submitting...</span>
+    </button>
+
+    <div id="form-message" role="status" class="form-message" hidden></div>
+  </form>
+</div>
+
+<style>
+  .enquiry-form-container {
+    background: #fff;
+    border-radius: 12px;
+    padding: 24px;
+    box-shadow: 0 4px 20px rgba(0,0,0,0.08);
+    border: 1px solid #eee;
+  }
+
+  .form-title {
+    margin: 0 0 20px;
+    color: #c0392b;
+    font-size: 1.4rem;
+    font-weight: 600;
+    text-align: center;
+  }
+
+  .enquiry-form {
+    display: flex;
+    flex-direction: column;
+    gap: 16px;
+  }
+
+  .form-row {
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    gap: 16px;
+  }
+
+  @media (max-width: 640px) {
+    .form-row {
+      grid-template-columns: 1fr;
+    }
+  }
+
+  .form-group {
+    display: flex;
+    flex-direction: column;
+    gap: 6px;
+  }
+
+  .form-group label {
+    font-weight: 500;
+    color: #333;
+    font-size: 0.9rem;
+  }
+
+  .required {
+    color: #c0392b;
+  }
+
+  .form-group input,
+  .form-group select,
+  .form-group textarea {
+    padding: 12px 14px;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-family: inherit;
+    transition: border-color 0.2s, box-shadow 0.2s;
+    background: #fafafa;
+  }
+
+  .form-group input:focus,
+  .form-group select:focus,
+  .form-group textarea:focus {
+    outline: none;
+    border-color: #c0392b;
+    box-shadow: 0 0 0 3px rgba(192, 57, 43, 0.15);
+    background: #fff;
+  }
+
+  .form-group textarea {
+    resize: vertical;
+    min-height: 80px;
+  }
+
+  .submit-btn {
+    display: inline-flex;
+    align-items: center;
+    justify-content: center;
+    gap: 8px;
+    width: 100%;
+    padding: 14px 24px;
+    margin-top: 8px;
+    background: #c0392b;
+    color: #fff;
+    border: none;
+    border-radius: 8px;
+    font-size: 1rem;
+    font-weight: 600;
+    cursor: pointer;
+    transition: background 0.2s, transform 0.1s;
+  }
+
+  .submit-btn:hover:not(:disabled) {
+    background: #a93226;
+  }
+
+  .submit-btn:active:not(:disabled) {
+    transform: scale(0.98);
+  }
+
+  .submit-btn:disabled {
+    opacity: 0.7;
+    cursor: not-allowed;
+  }
+
+  .form-message {
+    padding: 12px 16px;
+    border-radius: 8px;
+    font-size: 0.95rem;
+    text-align: center;
+  }
+
+  .form-message.success {
+    background: #d4edda;
+    color: #155724;
+    border: 1px solid #c3e6cb;
+  }
+
+  .form-message.error {
+    background: #f8d7da;
+    color: #721c24;
+    border: 1px solid #f5c6cb;
+  }
+</style>
+
+<script>
+  document.addEventListener('DOMContentLoaded', () => {
+    const form = document.querySelector<HTMLFormElement>('#enquiry-form')!;
+    const submitBtn = form.querySelector<HTMLButtonElement>('.submit-btn')!;
+    const btnText = submitBtn.querySelector<HTMLElement>('.btn-text')!;
+    const btnLoading = submitBtn.querySelector<HTMLElement>('.btn-loading')!;
+    const messageDiv = document.getElementById('form-message')!;
+
+    const API_URL = document.getElementById('api-url')!.textContent!.trim().replace(/\/$/, '');
+    let feedbackTimer: number;
+
+    form.addEventListener('submit', async (e) => {
+      e.preventDefault();
+
+      if (submitBtn.disabled) return;
+      const fields = new FormData(form);
+      const name = String(fields.get('name') || '').trim();
+      const phone = String(fields.get('phone') || '').trim();
+      if (!name || !phone) {
+        showMessage('Please enter your name and phone number.', 'error');
+        return;
+      }
+      const digits = phone.replace(/\D/g, '');
+      if (!/^\+?[0-9 ()-]+$/.test(phone) || digits.length < 10 || digits.length > 15) {
+        showMessage('Enter a phone number with 10 to 15 digits.', 'error');
+        return;
+      }
+      const quantity = fields.get('quantity_quintals');
+      const data = {
+        ...Object.fromEntries(fields.entries()), name, phone,
+        quantity_quintals: quantity ? Number(quantity) : undefined
+      };
+      messageDiv.hidden = true;
+      // Set loading state
+      setLoading(true);
+
+      try {
+        const response = await fetch(`${API_URL}/api/enquiries`, {
+          method: 'POST',
+          headers: {
+            'Content-Type': 'application/json',
+          },
+          body: JSON.stringify(data),
+        });
+
+        const result = await response.json();
+
+        if (response.ok) {
+          showMessage(result.message || 'Enquiry submitted successfully!', 'success');
+          form.reset();
+        } else {
+          const detail = Array.isArray(result.detail) ? result.detail.map((item: {msg: string}) => item.msg).join(' ') : result.detail;
+          showMessage(detail || 'Failed to submit enquiry. Please try again.', 'error');
+        }
+      } catch (err) {
+        console.error('Enquiry submission error:', err);
+        showMessage('Network error. Please check your connection and try again.', 'error');
+      } finally {
+        setLoading(false);
+      }
+    });
+
+    function setLoading(loading: boolean) {
+      submitBtn.disabled = loading;
+      btnText.hidden = loading;
+      btnLoading.hidden = !loading;
+    }
+
+    function showMessage(text: string, type: 'success' | 'error') {
+      clearTimeout(feedbackTimer);
+      messageDiv.textContent = text;
+      messageDiv.className = `form-message ${type}`;
+      messageDiv.hidden = false;
+
+      // Auto-hide success messages after 5 seconds
+      if (type === 'success') {
+        feedbackTimer = window.setTimeout(() => {
+          messageDiv.hidden = true;
+        }, 5000);
+      }
+    }
+  });
+</script>

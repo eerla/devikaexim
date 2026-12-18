@@ -1,0 +1,5 @@
+# Only send the files used by the API Dockerfile to Cloud Build.
+*
+!Dockerfile
+!requirements.txt
+!main.py

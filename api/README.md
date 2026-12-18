@@ -20,19 +20,59 @@ uvicorn main:app --reload --port 8080
 4. Download the service account JSON key
 5. Build and deploy to Cloud Run (see below)
 
-## Deploy to Cloud Run
+## Configure Google sign-in and deploy
 
-```bash
-gcloud run deploy devikaexim-market-api \
-  --source api/ \
-  --region asia-south1 \
-  --allow-unauthenticated \
-  --set-env-vars GCP_PROJECT_ID=devikaexim,BQ_DATASET=market,BQ_TABLE=chilli_prices \
-  --set-secrets GCP_KEY_PATH=projects/devikaexim/secrets/bq-key:latest
+1. In the Google Cloud project that owns the service, open **Google Auth Platform → Branding**.
+   Complete setup with the application name and support and developer contacts. Choose **External**
+   for personal Gmail accounts. In **Audience**, add the administrators as test users while testing.
+2. In **Clients**, create a **Web application** client dedicated to Devika Exim. Add
+   `https://devikaexim.in` as an authorized JavaScript origin. Add any other actual frontend
+   origins separately. Use a separate development client for `http://localhost` and
+   `http://localhost:4321`. No redirect URI or client secret is needed for the popup callback.
+3. In **Cloud Run → devikaexim-market-api → Edit & deploy new revision → Variables & Secrets**,
+   add the following environment variables to the existing container. Preserve all current
+   variables, secrets and the runtime service account. Deploy the configuration revision.
 
+   | Name | Example value |
+   | --- | --- |
+   | `GOOGLE_CLIENT_ID` | `123456789-example.apps.googleusercontent.com` |
+   | `ADMIN_EMAILS` | `owner@gmail.com,manager@gmail.com` |
 
-   gcloud run deploy devikaexim-market-api --source . --region asia-south1 --allow-unauthenticated --set-env-vars "GCP_PROJECT_ID=devikaexim,BQ_DATASET=market,BQ_TABLE=chilli_prices" --set-secrets OPENAI_API_KEY=openai-api-key:latest
-```
+   Use the exact primary emails returned by Google. Gmail and verified Google Workspace
+   accounts are supported. The list accepts individual addresses only. Never put it in
+   Astro public variables or commit real configuration files.
+4. From the **repository root**, confirm the project and region and deploy the updated API.
+   The configuration revision alone does not protect the old code. The existing service
+   must remain reachable for public charts and enquiries. Authentication is enforced in FastAPI.
+
+   ```powershell
+   gcloud run deploy devikaexim-market-api --source ./api --project YOUR_PROJECT_ID --region asia-south1
+   ```
+
+   Send all production traffic to the protected revision. Remove any directly reachable
+   old revision tags serving the unprotected routes. Confirm that `GET /api/admin/config`
+   returns the public client ID only and `GET /api/admin/me` returns 401 without sign-in.
+5. Publish the Astro frontend using the existing GitHub Pages workflow after confirming
+   the API URL. A small interruption to admin tools is expected between deployments.
+   On `/admin-parser.html`, try an approved account, a second unapproved account and sign-out.
+   Test a parse before publishing an actual report. Check the public price pages while signed out.
+6. To change access, update only `ADMIN_EMAILS` and route all traffic to the new Cloud Run
+   revision. The next protected request checks the current list. No frontend rebuild is needed.
+
+The static admin page is public. Its workspace starts hidden and uses a Google ID token
+held in memory. Expiry, refresh or sign-out requires a fresh sign-in. Sign-out clears the
+local session. It does not revoke a previously issued token. Remove the account from
+the allowlist to cut off access before expiry. Missing configuration denies admin access.
+
+All four report POST routes require `Authorization: Bearer <Google ID token>` issued for
+the configured client. External scripts previously using anonymous uploads must migrate
+before rollout. Do not store a personal token as an automation credential.
+
+For local development configure the two variables in `api/.env` and set
+`PUBLIC_API_URL=http://localhost:8080` in the root `.env`. Use the approved localhost
+origin and actual port. Restart both servers after configuration changes.
+Run offline tests from the repository root with `python -m unittest api.test_admin_auth -v`
+in the API virtual environment.
 
 ## Endpoints
 

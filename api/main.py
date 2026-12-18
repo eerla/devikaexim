@@ -1,11 +1,17 @@
+import asyncio
 import os
+from html import escape
 import re
 import json
 import time
 from datetime import datetime
 from typing import Optional, List, Dict, Any
 
-from fastapi import FastAPI, HTTPException, Request
+from fastapi import Depends, FastAPI, HTTPException, Request, Response
+from fastapi.security import HTTPAuthorizationCredentials, HTTPBearer
+from google.auth import exceptions as google_errors
+from google.auth.transport.requests import Request as GoogleRequest
+from google.oauth2 import id_token
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel, Field
 from typing import Optional, List, Dict, Any
@@ -13,6 +19,8 @@ from starlette.middleware.base import BaseHTTPMiddleware
 
 from google.cloud import bigquery
 
+from dotenv import load_dotenv
+load_dotenv()  # Load .env file into environment
 try:
     from openai import OpenAI
 except ImportError:
@@ -554,7 +562,74 @@ def health():
     return {"status": "ok"}
 
 
-@app.post("/api/reports")
+@app.get("/")
+def root():
+    return {"status": "ok", "service": "devikaexim-market-api", "health": "/health"}
+
+
+admin_bearer = HTTPBearer(auto_error=False)
+
+
+def admin_settings():
+    client_id = os.getenv("GOOGLE_CLIENT_ID", "").strip()
+    emails = {
+        email.strip().lower()
+        for email in os.getenv("ADMIN_EMAILS", "").split(",")
+        if email.strip()
+    }
+    if not client_id or not emails:
+        raise HTTPException(503, "Admin sign-in is not configured.")
+    return client_id, emails
+
+
+@app.get("/api/admin/config")
+def admin_config(response: Response):
+    response.headers["Cache-Control"] = "no-store"
+    client_id, _ = admin_settings()
+    return {"client_id": client_id}
+
+
+def require_admin(
+    credentials: Optional[HTTPAuthorizationCredentials] = Depends(admin_bearer),
+):
+    client_id, emails = admin_settings()
+    unauthorized = HTTPException(
+        401, "Please sign in with Google again.", headers={"WWW-Authenticate": "Bearer"}
+    )
+    if not credentials:
+        raise unauthorized
+    try:
+        # Verify Google's signature, audience, issuer and token lifetime before
+        # accessing any identity fields. Never trust email supplied by the UI.
+        transport = GoogleRequest()
+        try:
+            claims = id_token.verify_oauth2_token(
+                credentials.credentials, transport, audience=client_id
+            )
+        finally:
+            transport.session.close()
+    except google_errors.TransportError:
+        raise HTTPException(503, "Google verification unavailable. Try again later.") from None
+    except (ValueError, google_errors.GoogleAuthError, TypeError, KeyError):
+        raise unauthorized from None
+
+    email = str(claims.get("email", "")).lower()
+    if not claims.get("sub") or not isinstance(claims.get("exp"), int) or claims["exp"] <= time.time():
+        raise unauthorized
+    # Google is authoritative for Gmail and verified Workspace identities.
+    if (claims.get("email_verified") is not True or email not in emails
+            or not (email.endswith("@gmail.com") or claims.get("hd"))):
+        raise HTTPException(403, "This Google account does not have admin access.")
+    return {"email": email, "expires_at": claims["exp"]}
+
+
+@app.get("/api/admin/me")
+def admin_identity(response: Response, admin: dict = Depends(require_admin)):
+    response.headers["Cache-Control"] = "no-store"
+    return admin
+
+
+@app.post("/api/reports", dependencies=[Depends(require_admin)])
 def ingest_report(request: ReportRequest):
     if not request.raw_text.strip():
         raise HTTPException(status_code=400, detail="raw_text is required")
@@ -593,7 +668,7 @@ class ParsedReport(BaseModel):
     market_status: str = ''
 
 
-@app.post("/api/reports/parse")
+@app.post("/api/reports/parse", dependencies=[Depends(require_admin)])
 def parse_report_with_llm(request: ParseRequest):
     if not OPENAI_API_KEY or not OpenAI:
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
@@ -666,7 +741,7 @@ class ImageParseRequest(BaseModel):
     filename: str = ""
 
 
-@app.post("/api/reports/parse-image")
+@app.post("/api/reports/parse-image", dependencies=[Depends(require_admin)])
 def parse_report_image(req: ImageParseRequest):
     if not OPENAI_API_KEY or not OpenAI:
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
@@ -834,7 +909,7 @@ def get_latest_prices():
         raise HTTPException(status_code=500, detail=str(e))
 
 
-@app.post("/api/reports/json")
+@app.post("/api/reports/json", dependencies=[Depends(require_admin)])
 def ingest_parsed_report(report: Dict[str, Any]):
     if not report.get('report_date', '').strip():
         raise HTTPException(status_code=400, detail="report_date is required")
@@ -859,4 +934,190 @@ def ingest_parsed_report(report: Dict[str, Any]):
     except Exception as e:
         import traceback
         traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+# ─── Enquiry Models ────────────────────────────────────────────────────────────
+
+class EnquiryCreate(BaseModel):
+    name: str = Field(..., min_length=1, max_length=100)
+    phone: str = Field(..., min_length=10, max_length=20)
+    email: Optional[str] = Field(None, max_length=100)
+    variety: Optional[str] = Field(None, max_length=50)
+    grade: Optional[str] = Field(None, max_length=30)
+    quantity_quintals: Optional[int] = Field(None, ge=1)
+    location: Optional[str] = Field(None, max_length=100)
+    message: Optional[str] = Field(None, max_length=500)
+    source_page: Optional[str] = Field(None, max_length=50)  # home, contact, products, etc.
+
+
+class EnquiryResponse(BaseModel):
+    enquiry_id: str
+    status: str
+    message: str
+
+
+# ─── BigQuery: Enquiries Table ────────────────────────────────────────────────
+
+def ensure_enquiries_table(client: bigquery.Client):
+    dataset_ref = client.dataset(DATASET_ID)
+    table_ref = dataset_ref.table("enquiries")
+    try:
+        client.get_table(table_ref)
+    except Exception:
+        schema = [
+            bigquery.SchemaField('enquiry_id', 'STRING', mode='REQUIRED'),
+            bigquery.SchemaField('name', 'STRING', mode='REQUIRED'),
+            bigquery.SchemaField('phone', 'STRING', mode='REQUIRED'),
+            bigquery.SchemaField('email', 'STRING'),
+            bigquery.SchemaField('variety', 'STRING'),
+            bigquery.SchemaField('grade', 'STRING'),
+            bigquery.SchemaField('quantity_quintals', 'INT64'),
+            bigquery.SchemaField('location', 'STRING'),
+            bigquery.SchemaField('message', 'STRING'),
+            bigquery.SchemaField('source_page', 'STRING'),
+            bigquery.SchemaField('status', 'STRING', mode='REQUIRED'),
+            bigquery.SchemaField('created_at', 'TIMESTAMP', mode='REQUIRED'),
+            bigquery.SchemaField('updated_at', 'TIMESTAMP', mode='REQUIRED'),
+        ]
+        table = bigquery.Table(table_ref, schema=schema)
+        table.time_partitioning = bigquery.TimePartitioning(field="created_at")
+        client.create_table(table)
+        print("Created table enquiries")
+
+
+# ─── Telegram Integration ────────────────────────────────────────────────────────
+
+async def send_telegram_notification(enquiry: dict) -> bool:
+    """Send Telegram notification for new enquiry."""
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
+    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+
+    if not bot_token or not chat_id:
+        print("Telegram credentials not configured, skipping notification")
+        return False
+
+    try:
+        import httpx
+        url = f"https://api.telegram.org/bot{bot_token}/sendMessage"
+
+        def field(key: str, fallback: str = "Not specified") -> str:
+            value = str(enquiry.get(key) or "").strip() or fallback
+            return escape(value[:200] if key == "message" else value)
+
+        quantity = enquiry.get("quantity_quintals")
+        amount = f"{quantity} quintals" if quantity else "Not specified"
+        message = (
+            f"🔔 <b>New Enquiry - Devika Exim</b>\n\n"
+            f"<b>ID:</b> {field('enquiry_id')}\n"
+            f"<b>Name:</b> {field('name')}\n"
+            f"<b>Phone:</b> {field('phone')}\n"
+            f"<b>Variety:</b> {field('variety')}\n"
+            f"<b>Grade:</b> {field('grade')}\n"
+            f"<b>Quantity:</b> {amount}\n"
+            f"<b>Location:</b> {field('location')}\n"
+            f"<b>Message:</b> {field('message', 'No message')}\n"
+            f"<b>Source:</b> {field('source_page', 'web')}"
+        )
+
+        payload = {
+            "chat_id": chat_id,
+            "text": message,
+            "parse_mode": "HTML",
+            "disable_web_page_preview": True
+        }
+
+        async with httpx.AsyncClient(timeout=5.0) as client:
+            resp = await client.post(url, json=payload)
+        if resp.is_success and resp.json().get("ok") is True:
+            print(f"Telegram accepted enquiry {enquiry.get('enquiry_id')}")
+            return True
+        # A Telegram response can echo customer details. Never log the body or URL.
+        print(f"Telegram rejected enquiry {enquiry.get('enquiry_id')} (HTTP {resp.status_code})")
+        return False
+    except Exception as exc:
+        print(f"Telegram notification error for {enquiry.get('enquiry_id')}: {type(exc).__name__}")
+        return False
+
+
+# ─── Enquiry Endpoint ──────────────────────────────────────────────────────────
+
+@app.post("/api/enquiries", response_model=EnquiryResponse)
+async def create_enquiry(enquiry: EnquiryCreate):
+    """Create a new enquiry from website form."""
+    import uuid
+
+    enquiry_id = f"ENQ-{uuid.uuid4().hex[:8].upper()}"
+    now = datetime.utcnow().isoformat()
+
+    try:
+        client = get_bq_client()
+        ensure_enquiries_table(client)
+
+        row = {
+            'enquiry_id': enquiry_id,
+            'name': enquiry.name,
+            'phone': enquiry.phone,
+            'email': enquiry.email,
+            'variety': enquiry.variety,
+            'grade': enquiry.grade,
+            'quantity_quintals': enquiry.quantity_quintals,
+            'location': enquiry.location,
+            'message': enquiry.message,
+            'source_page': enquiry.source_page,
+            'status': 'NEW',
+            'created_at': now,
+            'updated_at': now,
+        }
+
+        errors = client.insert_rows_json(f"{PROJECT_ID}.{DATASET_ID}.enquiries", [row])
+        if errors:
+            raise Exception(f"BigQuery insert errors: {errors}")
+
+        # Cloud Run can suspend CPU after the response. Finish the attempt first,
+        # but never ask a buyer to resubmit an enquiry already stored in BigQuery.
+        try:
+            await asyncio.wait_for(send_telegram_notification(row), timeout=6)
+        except asyncio.TimeoutError:
+            print(f"Telegram notification timed out for {enquiry_id}")
+
+        return EnquiryResponse(
+            enquiry_id=enquiry_id,
+            status="success",
+            message="Enquiry submitted successfully. We'll contact you soon."
+        )
+
+    except HTTPException:
+        raise
+    except Exception as e:
+        import traceback
+        traceback.print_exc()
+        raise HTTPException(status_code=500, detail=str(e))
+
+
+@app.get("/api/enquiries/{enquiry_id}")
+async def get_enquiry(enquiry_id: str):
+    """Get enquiry by ID."""
+    try:
+        client = get_bq_client()
+        query = f"""
+            SELECT * FROM `{PROJECT_ID}.{DATASET_ID}.enquiries`
+            WHERE enquiry_id = @enquiry_id
+            LIMIT 1
+        """
+        job_config = bigquery.QueryJobConfig(
+            query_parameters=[
+                bigquery.ScalarQueryParameter("enquiry_id", "STRING", enquiry_id),
+            ]
+        )
+        results = client.query(query, job_config=job_config).result()
+        rows = [dict(row.items()) for row in results]
+
+        if not rows:
+            raise HTTPException(status_code=404, detail="Enquiry not found")
+
+        return rows[0]
+    except HTTPException:
+        raise
+    except Exception as e:
         raise HTTPException(status_code=500, detail=str(e))
