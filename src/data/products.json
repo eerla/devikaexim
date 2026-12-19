@@ -38,7 +38,7 @@
       { "feature": "Processing", "value": "Traditionally sun-dried" },
       { "feature": "Capsaicin Percentage", "value": "0.226" },
       { "feature": "Length", "value": "5-8 cm (2-3 inches)" },
-      { "feature": "Heat Level", "value": "20,000 to 35,000 SH" },
+      { "feature": "Heat Level", "value": "20,000 to 35,000 SHU" },
       { "feature": "ASTA Color Value", "value": "60-80" },
       { "feature": "Moisture", "value": "10-12%" }
     ]

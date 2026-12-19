@@ -991,7 +991,7 @@ else:
 def telegram_webhook(request: Request, update: dict):
     return telegram_reports.handle(
         request.headers.get("X-Telegram-Bot-Api-Secret-Token", ""),
-        update, extract_text_report, extract_image_report, publish_report, inspect_report,
+        update, extract_text_report, extract_image_report, publish_report, inspect_report, get_latest_prices,
     )
 
 

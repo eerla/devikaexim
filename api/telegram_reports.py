@@ -13,6 +13,11 @@ from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 from pydantic import BaseModel, Field, PositiveInt
 
+if __package__:
+    from . import market_cards
+else:
+    import market_cards
+
 LIMIT = 8 * 1024 * 1024
 IST = timezone(timedelta(hours=5, minutes=30))
 
@@ -227,6 +232,7 @@ def decide(callback, bot, drafts, publish, parse_image, inspect_report):
         return bot.send("Already handled or in progress. No additional action taken.")
     if action == "retry":
         return receive({"document": {"file_id": draft["file_id"]}}, bot, drafts, None, parse_image, inspect_report)
+    make_cards = False
     if action == "discard":
         result = "Discarded. No prices published."
     else:
@@ -235,6 +241,7 @@ def decide(callback, bot, drafts, publish, parse_image, inspect_report):
             if saved.get("action") == "duplicate":
                 result = "Already published. No changes made."
             else:
+                make_cards = True
                 verb = "Replaced report with" if action == "replace" else "Published"
                 result = f"{verb} {saved['prices_count']} prices for {saved['report_date']}."
         except HTTPException as exc:
@@ -249,9 +256,15 @@ def decide(callback, bot, drafts, publish, parse_image, inspect_report):
     except httpx.HTTPError:
         pass
     bot.send(result)
+    if make_cards:
+        try:
+            market_cards.deliver(bot.token, bot.owner, draft["report"])
+        except Exception as exc:
+            print("Market card delivery failed:", type(exc).__name__)
+            bot.send("Prices are saved. Card delivery could not be confirmed. Do not publish again.")
 
 
-def handle(secret, update, parse_text, parse_image, publish, inspect_report):
+def handle(secret, update, parse_text, parse_image, publish, inspect_report, latest):
     expected = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     database = os.getenv("TELEGRAM_FIRESTORE_DATABASE", "").strip()
@@ -278,7 +291,17 @@ def handle(secret, update, parse_text, parse_image, publish, inspect_report):
         if callback:
             decide(callback, bot, drafts, publish, parse_image, inspect_report)
         elif drafts.create("update-" + str(update["update_id"]), {"received": time.time()}):
-            receive(message, bot, drafts, parse_text, parse_image, inspect_report)
+            if message.get("text", "").strip() == "/cards":
+                # A private resend reads the published feed, never the parser or writer.
+                try:
+                    report = latest()
+                    day = datetime.fromisoformat(report["report_date"]).strftime("%d.%m.%Y")
+                    market_cards.deliver(bot.token, owner, {**report, "report_date": day})
+                except Exception as exc:
+                    print("Market card resend failed:", type(exc).__name__)
+                    bot.send("Unable to confirm card delivery. No prices changed.")
+            else:
+                receive(message, bot, drafts, parse_text, parse_image, inspect_report)
     except Exception as exc:
         # HTTP errors may include bot credentials. Never print URLs or bodies.
         print("Telegram webhook failed:", type(exc).__name__)

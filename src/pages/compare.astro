@@ -1,0 +1,75 @@
+---
+import '../styles/interior.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+import RateTools from '../components/RateTools.astro';
+import products from '../data/catalogue';
+import {varieties} from '../data/rates';
+import {photoAttrs} from '../data/photo';
+
+const list = products.filter(p=>varieties[p.slug]);
+const specs = ['Heat Level','ASTA Color Value','Moisture','Length','Color','Aroma'];
+---
+<BaseLayout home quoteHref="/#enquire-form" canonical="https://devikaexim.in/compare.html"
+  title="Compare Guntur Chilli Varieties, Heat & Prices | Devika Exim"
+  description="Compare Teja, Byadgi, Sannam and other Guntur chillies by heat, ASTA colour, moisture, size and reported prices by grade.">
+  <a class="dx-label" href="/products.html">← All products</a>
+  <h1>Compare <em>chillies</em></h1>
+  <p>Choose up to three varieties. Deselect one to swap it. Higher SHU means more heat and higher ASTA indicates stronger extractable colour.</p>
+  <fieldset>
+    <legend id="selection-count" aria-live="polite">3 of 3 selected</legend>
+    {list.map((p,i)=><label><input type="checkbox" data-choice value={p.slug} checked={i<3}/>{varieties[p.slug][0]}</label>)}
+  </fieldset>
+  <RateTools mode="compare" />
+  <p class="swipe">Swipe across to see the other selected varieties →</p>
+  <div class="comparison" tabindex="0" role="region" aria-label="Selected varieties">
+    {list.map((p,i)=>{
+      const image = p.images[p.slug==='byadgi'?1:0];
+      return <article id={'compare-'+p.slug} data-comparison hidden={i>=3}>
+        <img src={image} alt={p.title} {...photoAttrs(image)} />
+        <h2><a href={'/'+p.slug+'.html'}>{varieties[p.slug][0]} ↗</a></h2>
+        <dl>{specs.map(key=><div><dt>{key}</dt><dd>{p.features.find(f=>f.feature===key)?.value || 'Ask for specifications'}</dd></div>)}</dl>
+        <h3>Reported prices</h3>
+        <div data-grade={p.slug}>Checking rates…</div>
+        <a href={'https://wa.me/918341339975?text='+encodeURIComponent('Please quote for '+varieties[p.slug][0]+' chilli.')} target="_blank" rel="noreferrer">Ask for a quote ↗</a>
+      </article>
+    })}
+  </div>
+  <p>Specifications are indicative. Confirm the lot, grade, packing and delivery cost before ordering. Historical rates may come from different dates.</p>
+  <a href="/wholesale.html" class="dx-button">Estimate a wholesale order →</a>
+</BaseLayout>
+<style>
+  fieldset {display:flex;flex-wrap:wrap;gap:10px;border:0;padding:0}
+  legend {font:600 14px Arial;color:#49604c;margin:14px 0}
+  label {display:flex;align-items:center;gap:8px;padding:10px 14px;cursor:pointer;border-radius:24px;border:1px solid #d5cdbf;background:white}
+  input {accent-color:#b42919;width:16px;height:16px}
+  label:has(:checked) {background:#fbece5;color:#922517;border-color:#ba4535}
+  label:has(:disabled:not(:checked)){opacity:.65;cursor:default}
+  .comparison {display:grid;grid-auto-flow:column;grid-auto-columns:minmax(0,1fr);gap:18px;margin:28px 0}
+  article {padding:18px;border:1px solid #ded6c9;border-radius:16px;background:white;overflow-wrap:anywhere}
+  article[hidden]{display:none}
+  img {width:100%;aspect-ratio:2;object-fit:cover;border-radius:10px}
+  #main-content article h2 {font-size:28px}
+  #main-content article h2 a {font:inherit;color:inherit}
+  dl div {border-top:1px solid #eee4d8;padding:10px 0;min-height:80px}
+  dt {font-size:13px;color:#665948}
+  dd {margin:0}
+  h3 {font:24px Georgia}
+  [data-grade] {font-size:14px;margin-bottom:18px}
+  [data-grade] :global(b) {display:block;color:#1e543e;margin:2px 0 12px}
+  .swipe {display:none}
+  @supports (grid-template-rows:subgrid) {
+    .comparison {grid-template-rows:repeat(11,auto);row-gap:0}
+    article:not([hidden]) {display:grid;grid-row:1/-1;grid-template-rows:subgrid}
+    dl {display:grid;grid-template-rows:subgrid;grid-row:span 6}
+    dl div {min-height:0}
+    article > a {align-self:end}
+  }
+  @media(max-width:840px){
+    .swipe {display:block;font-size:14px}
+    .comparison:not(:has(article:not([hidden]) ~ article:not([hidden]))) {grid-auto-columns:100%}
+    .comparison {overflow-x:auto;grid-auto-columns:minmax(215px,80%);scroll-snap-type:x proximity;gap:10px}
+    article{scroll-snap-align:start;padding:12px}
+    #main-content article h2 {font-size:22px}
+    label {font-size:14px;padding:10px}
+  }
+</style>

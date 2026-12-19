@@ -1,4 +1,5 @@
 ---
+import RateTools from '../components/RateTools.astro';
 import { photoAttrs } from '../data/photo';
 import products from '../data/catalogue';
 
@@ -39,6 +40,7 @@ const name = variety.replace(/ Dried Red Chilli$/i, '');
   </div>
   <img class="dx-photo" src={photo} {...(product ? photoAttrs(photo, true) : {})} alt={variety} />
 </div>
+{slug && variety.endsWith("Dried Red Chilli") && <RateTools slug={slug} />}
 {features.length > 0 && (
   <div class="dx-specs">
     <h2>Typical specifications</h2>

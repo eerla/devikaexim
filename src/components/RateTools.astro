@@ -1,0 +1,56 @@
+---
+import {report} from '../data/market';
+import {matching, label, range, marketStatus, varieties} from '../data/rates';
+interface Props {slug?:string; mode?:'report'|'compare'|'wholesale'|'product'}
+const {slug='',mode='product'} = Astro.props;
+const rates = matching(report?.prices || [],slug);
+const snapshot = report && {prices:rates,report_date:report.report_date};
+---
+<section class="rates" data-rate-tools data-mode={mode} data-slug={slug} data-sheet={JSON.stringify(snapshot)}>
+  <div class="rate-head">
+    <div>
+      <strong>{slug ? varieties[slug][0] + ' market rates' : 'Guntur Mirchi Yard'}</strong>
+      <div class="rate-status" role="status">{report ? marketStatus(report.report_date) + ' · ' + report.report_date : 'Checking latest report…'}</div>
+    </div>
+    <div role="group" aria-label="Display prices per" class="units">
+      <button type="button" data-unit="quintal" aria-pressed="true">₹ / quintal</button>
+      <button type="button" data-unit="kg" aria-pressed="false">₹ / kg</button>
+    </div>
+  </div>
+  {slug && <div class="grade-list">
+    {rates.map(row => <div><span>{label(row)}</span><b>{range(row,1)} / quintal</b></div>)}
+  </div>}
+  {mode !== 'compare' && <details class="estimate" open={mode==='wholesale'}>
+    <summary>Estimate your wholesale order</summary>
+    <div class="estimate-fields">
+      <label>Market quote<select data-rate disabled></select></label>
+      <label>Quantity<input data-weight type="number" step="0.01" min="0.01" max="1000000" value="1" inputmode="decimal" /></label>
+      <label>Weight unit<select data-weight-unit><option value="100">Quintals</option><option value="1">kg</option><option value="1000">Tonnes</option></select></label>
+    </div>
+    <output aria-live="polite">Select a rate to calculate.</output>
+    <p>Indicative market value only. Packing, processing, freight and taxes are extra. One quintal equals 100 kg.</p>
+    <a data-estimate-link hidden target="_blank" rel="noreferrer">Get a firm quote on WhatsApp ↗</a>
+  </details>}
+  {mode !== 'compare' && <a class="compare-link" href={'/compare.html'+(slug ? '?first='+slug : '')}>Compare chilli varieties →</a>}
+</section>
+<script src="../scripts/rate-tools.ts"></script>
+<style>
+  .rates {margin:28px auto; padding:clamp(16px,3vw,28px); border:1px solid #dcded1; border-radius:16px; background:#f3f5ed; color:#213e31; text-align:left; font:16px/1.5 Arial; max-width:1220px}
+  .rate-head,.grade-list :global(div) {display:flex;justify-content:space-between;gap:10px;align-items:center;flex-wrap:wrap}
+  .rates strong {font:normal 26px/1.2 Georgia}
+  .rate-status {font-size:14px;margin-top:6px}
+  .units {display:inline-flex;background:white;border:1px solid #d3d9ce;border-radius:10px;padding:3px}
+  .units button {font:600 14px Arial; padding:12px 16px;border:none;color:#213e31;background:transparent;border-radius:7px;cursor:pointer}
+  .units button[aria-pressed=true] {color:white;background:#214333}
+  .estimate,.grade-list :global(div) {border-top:1px solid #d3d9ce; margin-top:16px;padding-top:14px}
+  .grade-list :global(div) {font-size:14px}
+  .estimate summary {font-weight:bold;cursor:pointer;padding:4px 0}
+  .estimate-fields {display:grid;grid-template-columns:minmax(0,3fr) 1fr 1fr;gap:14px;margin-top:18px}
+  .estimate label {font:600 14px Arial;min-width:0}
+  .estimate :is(input,select) {margin-top:6px;width:100%;min-width:0;padding:10px 8px;background:white;border:1px solid #b9c7bc;border-radius:6px;color:#213e31;font:16px Arial;height:46px}
+  .estimate output {display:block;margin-top:18px; font:normal clamp(22px,3vw,32px) Georgia;overflow-wrap:anywhere}
+  .rates .estimate p {font:14px/1.5 Arial; margin:10px 0;color:#475747}
+  .rates a {font:bold 15px Arial;color:#a8281a;text-decoration:underline;text-underline-offset:4px}
+  .compare-link {display:block;margin-top:18px}
+  @media(max-width:680px){.estimate-fields {grid-template-columns:1fr 1fr}.estimate-fields label:first-child{grid-column:1/-1}.grade-list :global(div){display:grid}}
+</style>

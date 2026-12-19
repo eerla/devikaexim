@@ -15,9 +15,6 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </div>
 </section>
 
-  <script src="/assets/js/chart.umd.js"
-        onerror="this.onerror=null; this.src='https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';"
-></script>
 <script is:inline>
   (function() {
     var API_URL = window.API_URL || '';
@@ -70,27 +67,46 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       check();
     }
 
-    var cacheKey = 'devikaexim:trends:all';
-    var cached = getCached(cacheKey, 3600000); // 1 hour
-    var latest = cached;
-    if (cached) waitForChart(function() { renderChart(latest); });
+    function loadTrends() {
+      const script = document.createElement('script');
+      script.src = '/assets/js/chart.umd.js';
+      script.onerror = () => {
+        script.onerror = unavailable;
+        script.src = 'https://cdn.jsdelivr.net/npm/chart.js@4.4.1/dist/chart.umd.min.js';
+      };
+      document.head.appendChild(script);
+      var cacheKey = 'devikaexim:trends:all';
+      var cached = getCached(cacheKey, 3600000); // 1 hour
+      var latest = cached;
+      if (cached) waitForChart(function() { renderChart(latest); });
 
-    fetch(API_URL + '/api/prices/trends')
-      .then(function(r) {
-        if (!r.ok) throw new Error('Trend request failed');
-        return r.json();
-      })
-      .then(function(resp) {
-        if (!resp.data?.length) return unavailable();
-        setCached(cacheKey, resp);
-        if (currentChart && JSON.stringify(cached) === JSON.stringify(resp)) return;
-        latest = resp;
-        waitForChart(function() { renderChart(resp); });
-      })
-      .catch(function(err) {
-        unavailable();
-        console.error('Failed to load trends:', err);
-      });
+      fetch(API_URL + '/api/prices/trends')
+        .then(function(r) {
+          if (!r.ok) throw new Error('Trend request failed');
+          return r.json();
+        })
+        .then(function(resp) {
+          if (!resp.data?.length) return unavailable();
+          setCached(cacheKey, resp);
+          if (currentChart && JSON.stringify(cached) === JSON.stringify(resp)) return;
+          latest = resp;
+          waitForChart(function() { renderChart(resp); });
+        })
+        .catch(function(err) {
+          unavailable();
+          console.error('Failed to load trends:', err);
+        });
+
+    }
+    if ('IntersectionObserver' in window) {
+      const observer = new IntersectionObserver(entries => {
+        if (entries.some(entry => entry.isIntersecting)) {
+          observer.disconnect();
+          loadTrends();
+        }
+      }, { rootMargin: '500px' });
+      observer.observe(document.getElementById('priceChart'));
+    } else loadTrends();
 
     function renderChart(resp) {
       var raw = resp.data || [];

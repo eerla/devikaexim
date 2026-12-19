@@ -1,4 +1,5 @@
 ---
+import RateTools from '../components/RateTools.astro';
 import { photoAttrs } from '../data/photo';
 import '../styles/interior.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
@@ -18,6 +19,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     </div>
     <img class="dx-photo" src="/assets/images/bydgi1.jpg" {...photoAttrs('/assets/images/bydgi1.jpg', true)} alt="Whole dried red chillies" />
   </div>
+  <RateTools mode="wholesale" />
   <section class="guide">
     <h2>Choose the right format</h2>
   <ul>

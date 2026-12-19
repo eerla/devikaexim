@@ -30,6 +30,7 @@ const listings: Record<string, [string, string, number, string]> = {
     <div class="origin">Guntur · Andhra Pradesh, India</div>
     <h1>Our chillies <em>&amp; spices</em></h1>
     <p>Compare heat, colour and aroma to find the right variety for your order.</p>
+    <a href="/compare.html">Compare up to three chillies →</a>
     <div class="filter-row">
       <div role="group" aria-label="Product category">
         {categories.map((label, index) => (index === 0 || products.some(product => listings[product.slug][2] === index)) && (

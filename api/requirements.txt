@@ -7,3 +7,5 @@ python-dotenv==1.0.0
 openai==1.66.0
 pyjwt==2.9.0
 httpx==0.28.1
+Pillow==12.3.0
+qrcode==8.2

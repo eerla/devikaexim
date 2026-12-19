@@ -1,4 +1,5 @@
 ---
+import RateTools from '../components/RateTools.astro';
 import { report } from '../data/market';
 const comparisons = report?.comparison?.rows;
 const arrivals = report?.arrivals;
@@ -8,12 +9,13 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN');
 <section id="market-section" class="market-section">
   <div class="market-header">
     <div>
-      <h2>Guntur Chilli Market Report (₹ per quintal)</h2>
+      <h2>Guntur Chilli Market Report (₹ per <span id="reportUnit">quintal</span>)</h2>
       <p class="market-location" id="marketLocation">Guntur, Andhra Pradesh</p>
     </div>
     <span class="report-date" id="reportDate" data-snapshot={report?.report_date}>{report?.report_date || "Loading..."}</span>
   </div>
 
+  <RateTools mode="report" />
   <div class="arrivals-card">
     <h3>Latest arrivals</h3>
     <div class="arrivals-grid">
@@ -108,6 +110,7 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN');
       }
     }
 
+    var market = document.getElementById('market-section');
     var cacheKey = 'devikaexim:latest:prices';
     var snapshot = document.getElementById("reportDate").dataset.snapshot;
     var cached = getCached(cacheKey, 300000); // 5 minutes
@@ -125,6 +128,8 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN');
         renderPrices(data);
       })
       .catch(function(err) {
+        market.failed = true;
+        market.dispatchEvent(new Event('market-update'));
         if (cached || snapshot) return;
         document.getElementById('reportDate').textContent = 'Unavailable';
         document.getElementById('marketSummaryList').textContent = 'Market summary unavailable';
@@ -180,6 +185,8 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN');
             cell.textContent = text;
             if (className.startsWith('mid-change') && change) {
               const range = document.createElement('small');
+              range.dataset.before = change.previous_mid;
+              range.dataset.after = change.mid;
               range.textContent = '₹' + change.previous_mid.toLocaleString('en-IN') + ' → ₹' + change.mid.toLocaleString('en-IN');
               cell.appendChild(range);
             }
@@ -190,6 +197,8 @@ const money = (n: number) => '₹' + n.toLocaleString('en-IN');
         tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">No prices available</td></tr>';
       }
 
+      market.latest = data;
+      market.dispatchEvent(new Event('market-update'));
       var summaryList = document.getElementById('marketSummaryList');
       summaryList.innerHTML = '';
       if (data.summary && data.summary.length) {

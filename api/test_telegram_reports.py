@@ -46,6 +46,7 @@ class TelegramReportsTest(unittest.TestCase):
         self.records = FakeRecords()
         self.enterContext(patch.object(tg.firestore, "Client")).return_value.collection.return_value = self.records
         self.call = self.enterContext(patch.object(tg.Bot, "call"))
+        self.cards = self.enterContext(patch.object(tg.market_cards, "deliver"))
         self.text = self.enterContext(patch.object(main, "extract_text_report"))
         self.image = self.enterContext(patch.object(main, "extract_image_report"))
         self.publish = self.enterContext(patch.object(main, "publish_report"))
@@ -73,8 +74,21 @@ class TelegramReportsTest(unittest.TestCase):
         options = self.call.call_args.kwargs
         self.assertIn("12,000", options["text"])
         self.assertIn("17.12.2024", options["text"])
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
         return options["reply_markup"]["inline_keyboard"][0][0]["callback_data"]
+
+    def test_private_resend_only_reads_published_prices(self):
+        with patch.object(main, "get_latest_prices", return_value={**self.report, "report_date":"2024-12-17"}) as latest:
+            self.send(text="/cards", kind="group")
+            self.send(text="/cards", user=99)
+            latest.assert_not_called()
+            self.send(text="/cards")
+            self.send(text="/cards")
+            latest.assert_called_once()
+            self.cards.assert_called_once_with("test", 12, self.report)
+            self.publish.assert_not_called()
+            self.text.assert_not_called()
 
     def test_access(self):
         self.assertEqual(self.send(secret="bad", text="x"), 403)
@@ -92,15 +106,32 @@ class TelegramReportsTest(unittest.TestCase):
         self.text.assert_called_once()
         self.send(user=34, button=button)
         self.send(kind="group", button=button)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
         self.send(button=button)
         self.send(button=button)
         self.publish.assert_called_once_with(tg.Report.model_validate(self.report).model_dump(), expected="v1")
+        self.cards.assert_called_once_with("test", 12, tg.Report.model_validate(self.report).model_dump())
+
+    def test_card_failure_keeps_publication_final(self):
+        self.cards.side_effect = RuntimeError("unreachable")
+        button = self.draft()
+        self.assertEqual(self.send(button=button), 200)
+        self.assertIn("Prices are saved", self.call.call_args.kwargs["text"])
+        self.send(button=button)
+        self.publish.assert_called_once()
+        self.cards.assert_called_once()
+
+    def test_duplicate_at_commit_skips_cards(self):
+        self.publish.return_value = {"action": "duplicate"}
+        self.send(button=self.draft())
+        self.cards.assert_not_called()
 
     def test_duplicate_has_no_publish_button(self):
         self.plan.return_value = {"action": "duplicate"}
         self.send(text="same report")
         self.assertNotIn("reply_markup", self.call.call_args.kwargs)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_replacement_must_be_explicit(self):
@@ -108,11 +139,13 @@ class TelegramReportsTest(unittest.TestCase):
         button = self.draft()
         self.assertTrue(button.startswith("replace:"))
         self.send(button=button.replace("replace:", "publish:"))
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
         self.send(button=button)
         self.send(button=button)
         self.publish.assert_called_once()
         self.assertEqual(self.publish.call_args.kwargs["expected"], "v2")
+        self.cards.assert_called_once()
 
     def test_skip_messages_before_activation(self):
         with patch.dict(os.environ, TELEGRAM_ACTIVE_FROM="200"):
@@ -125,6 +158,7 @@ class TelegramReportsTest(unittest.TestCase):
         button = self.draft()
         self.send(button=button.replace("publish:", "discard:"))
         self.send(button=button)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_expiry(self):
@@ -132,6 +166,7 @@ class TelegramReportsTest(unittest.TestCase):
         key = next(k for k in self.records.files if k.endswith(button.split(":")[1]))
         self.records.files[key]["expires"] = 0
         self.send(button=button)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_partial_write_does_not_retry(self):
@@ -148,12 +183,14 @@ class TelegramReportsTest(unittest.TestCase):
         download.assert_called_once_with({"file_id": "large"})
         self.image.assert_called_once_with("encoded", "report.jpg")
         self.assertIn("reply_markup", self.call.call_args.kwargs)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_invalid_prices(self):
         self.report["prices"][0]["max"] = 10
         self.send(text="bad report")
         self.assertNotIn("reply_markup", self.call.call_args.kwargs)
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_unverified_image_can_only_retry(self):
@@ -164,12 +201,14 @@ class TelegramReportsTest(unittest.TestCase):
             self.assertEqual([b["text"] for b in buttons], ["Re-parse"])
             retry = buttons[0]["callback_data"]
             self.send(button=retry.replace("retry:", "publish:"))
+            self.cards.assert_not_called()
             self.publish.assert_not_called()
             self.send(button=retry)
             new_buttons = self.call.call_args.kwargs["reply_markup"]["inline_keyboard"][0]
             self.assertTrue(new_buttons[0]["callback_data"].startswith("publish:"))
             self.send(button=retry)
             self.assertEqual(self.image.call_count, 2)
+            self.cards.assert_not_called()
             self.publish.assert_not_called()
 
     def test_demo_cannot_publish(self):
@@ -177,6 +216,7 @@ class TelegramReportsTest(unittest.TestCase):
         buttons = self.call.call_args.kwargs["reply_markup"]["inline_keyboard"][0]
         self.assertEqual(len(buttons), 1)
         self.send(button=buttons[0]["callback_data"].replace("discard:", "publish:"))
+        self.cards.assert_not_called()
         self.publish.assert_not_called()
 
     def test_cleanup(self):
