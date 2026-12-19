@@ -1,4 +1,11 @@
 ---
+import { getCountries, getCountryCallingCode } from 'libphonenumber-js/min';
+
+const regions = new Intl.DisplayNames(['en'], { type: 'region' });
+const countries = getCountries().map(country => ({
+  country, name: regions.of(country) ?? country, code: getCountryCallingCode(country)
+})).sort((a, b) => a.name.localeCompare(b.name, 'en'));
+
 interface Props {
   sourcePage?: string;
   title?: string;
@@ -30,7 +37,17 @@ const {
       </div>
       <div class="form-group">
         <label for="phone">Phone <span class="required">*</span></label>
-        <input type="tel" id="phone" name="phone" required placeholder="+91 XXXXX XXXXX" maxlength="20">
+        <div class="phone-row">
+          <div class="dial-code" translate="no">
+            <span aria-hidden="true">IN +91</span>
+            <select id="phone-country" aria-label="Country calling code">
+              {countries.map(({ country, name, code }) => (
+                <option value={country} selected={country === 'IN'}>{name} (+{code})</option>
+              ))}
+            </select>
+          </div>
+          <input type="tel" id="phone" name="phone" required autocomplete="tel-national" placeholder="Phone number" maxlength="30">
+        </div>
       </div>
     </div>
 
@@ -143,6 +160,7 @@ const {
   }
 
   .form-group {
+    min-width: 0;
     display: flex;
     flex-direction: column;
     gap: 6px;
@@ -156,6 +174,35 @@ const {
 
   .required {
     color: #c0392b;
+  }
+
+  .phone-row {
+    display: grid;
+    grid-template-columns: auto minmax(0, 1fr);
+    gap: 6px;
+  }
+  .phone-row #phone { width: 100%; min-width: 0; box-sizing: border-box; padding-inline: 9px; }
+  .dial-code {
+    position: relative;
+    display: flex;
+    align-items: center;
+    gap: 6px;
+    padding: 0 9px;
+    font-size: 14px;
+    white-space: nowrap;
+    background: #fafafa;
+    border: 1px solid #ddd;
+    border-radius: 8px;
+  }
+  .dial-code::after { content: '▾'; }
+  .dial-code:focus-within { outline: 2px solid #c0392b; }
+  .dial-code #phone-country {
+    position: absolute;
+    inset: 0;
+    width: 100%;
+    height: 100%;
+    opacity: 0;
+    cursor: pointer;
   }
 
   .form-group input,
@@ -236,6 +283,7 @@ const {
 </style>
 
 <script>
+  import { getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
   document.addEventListener('DOMContentLoaded', () => {
     const form = document.querySelector<HTMLFormElement>('#enquiry-form')!;
     const submitBtn = form.querySelector<HTMLButtonElement>('.submit-btn')!;
@@ -245,6 +293,25 @@ const {
 
     const API_URL = document.getElementById('api-url')!.textContent!.trim().replace(/\/$/, '');
     let feedbackTimer: number;
+    const country = form.querySelector<HTMLSelectElement>('#phone-country')!;
+    const number = form.querySelector<HTMLInputElement>('#phone')!;
+    const prefix = form.querySelector<HTMLElement>('.dial-code span')!;
+    function updatePrefix() {
+      prefix.textContent = country.value + ' +' + getCountryCallingCode(country.value as CountryCode);
+    }
+    function splitInternational() {
+      if (!number.value.trim().startsWith('+')) return;
+      const parsed = parsePhoneNumberFromString(number.value, { extract: false });
+      if (parsed?.country && parsed.isPossible() && !parsed.ext) {
+        country.value = parsed.country;
+        number.value = parsed.nationalNumber;
+        updatePrefix();
+      }
+    }
+    updatePrefix();
+    country.addEventListener('change', updatePrefix);
+    number.addEventListener('blur', splitInternational);
+    window.addEventListener('pageshow', updatePrefix);
 
     form.addEventListener('submit', async (e) => {
       e.preventDefault();
@@ -252,16 +319,18 @@ const {
       if (submitBtn.disabled) return;
       const fields = new FormData(form);
       const name = String(fields.get('name') || '').trim();
-      const phone = String(fields.get('phone') || '').trim();
-      if (!name || !phone) {
+      const raw = number.value.trim();
+      if (!name || !raw) {
         showMessage('Please enter your name and phone number.', 'error');
         return;
       }
-      const digits = phone.replace(/\D/g, '');
-      if (!/^\+?[0-9 ()-]+$/.test(phone) || digits.length < 10 || digits.length > 15) {
-        showMessage('Enter a phone number with 10 to 15 digits.', 'error');
+      const parsed = parsePhoneNumberFromString(raw, { defaultCountry: country.value as CountryCode, extract: false });
+      if (!parsed?.isPossible() || parsed.ext || !/^\+\d{9,15}$/.test(parsed.number)) {
+        showMessage('Check the country code and enter a complete phone number.', 'error');
+        number.focus();
         return;
       }
+      const phone = parsed.number;
       const quantity = fields.get('quantity_quintals');
       const data = {
         ...Object.fromEntries(fields.entries()), name, phone,
@@ -285,6 +354,7 @@ const {
         if (response.ok) {
           showMessage(result.message || 'Enquiry submitted successfully!', 'success');
           form.reset();
+          updatePrefix();
         } else {
           const detail = Array.isArray(result.detail) ? result.detail.map((item: {msg: string}) => item.msg).join(' ') : result.detail;
           showMessage(detail || 'Failed to submit enquiry. Please try again.', 'error');
