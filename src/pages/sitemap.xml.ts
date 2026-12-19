@@ -1,4 +1,4 @@
-import products from '../data/products.json';
+import products from '../data/catalogue';
 
 export function GET() {
   const pages = ['about', 'blog', 'contact', 'products', 'prices', 'variety',

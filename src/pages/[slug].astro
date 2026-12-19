@@ -3,7 +3,7 @@ import '../styles/interior.css';
 import VarietyDetails from '../components/VarietyDetails.astro';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
-import products from '../data/products.json';
+import products from '../data/catalogue';
 
 export function getStaticPaths() {
   return products.map(product => ({

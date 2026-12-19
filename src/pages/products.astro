@@ -3,7 +3,7 @@ import { photoAttrs } from '../data/photo';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 import EnquiryForm from '../components/EnquiryForm.astro';
-import products from '../data/products.json';
+import products from '../data/catalogue';
 
 const categories = ['All products', 'Whole chillies', 'Powder & flakes', 'Other spices'];
 const listings: Record<string, [string, string, number, string]> = {
@@ -32,7 +32,7 @@ const listings: Record<string, [string, string, number, string]> = {
     <p>Compare heat, colour and aroma to find the right variety for your order.</p>
     <div class="filter-row">
       <div role="group" aria-label="Product category">
-        {categories.map((label, index) => (
+        {categories.map((label, index) => (index === 0 || products.some(product => listings[product.slug][2] === index)) && (
           <button type="button" data-filter={index} aria-pressed={index === 0}>{label}</button>
         ))}
       </div>

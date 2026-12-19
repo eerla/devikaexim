@@ -1,5 +1,5 @@
 import sharp from 'sharp';
-import products from '../../data/products.json';
+import products from '../../data/catalogue';
 
 export function getStaticPaths() {
   const photos = new Set([...products.flatMap(p => p.images), '/assets/images/334_1.jpeg']);
