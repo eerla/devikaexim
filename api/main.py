@@ -1,3 +1,4 @@
+import ast
 import asyncio
 import os
 from html import escape
@@ -276,6 +277,9 @@ def write_report(client: bigquery.Client, report: Dict[str, Any]) -> int:
     rows_to_insert = []
     now = datetime.utcnow().isoformat()
     arrivals_str = str(report.get('arrivals', {}))
+    verified = bool(report.get('matched_prices'))
+    if verified and report['matched_prices'] != len(report['prices']):
+        raise HTTPException(422, "Price count changed since verification.")
 
     if report['prices']:
         for price in report['prices']:
@@ -291,10 +295,14 @@ def write_report(client: bigquery.Client, report: Dict[str, Any]) -> int:
                 'mid_price': price.get('mid'),
                 'note': price.get('note'),
                 'market_status': report.get('market_status', ''),
-                'summary_text': '',
+                'summary_text': 'verified-image-v1' if verified else '',
                 'ingested_at': now,
             })
-        for s in report.get('summary', []):
+        # The clean view retains one SUMMARY record per date.
+        summaries = report.get('summary', [])
+        if verified and summaries:
+            summaries = ['\n'.join(summaries)]
+        for s in summaries:
             rows_to_insert.append({
                 'report_date': normalize_report_date(report['report_date']),
                 'market': report['market'],
@@ -378,9 +386,6 @@ def write_historical_report(client: bigquery.Client, report: Dict[str, Any]) -> 
     for price in report.get('prices', []):
         variety_raw = price.get('variety', '').strip()
         historical_variety = HISTORICAL_VARIETY_MAP.get(variety_raw)
-        if not historical_variety:
-            continue
-
         grade = 'Best'
         note = (price.get('note') or '').lower()
         if 'medium best' in note:
@@ -390,6 +395,23 @@ def write_historical_report(client: bigquery.Client, report: Dict[str, Any]) -> 
         elif 'deluxe' in note:
             grade = 'Deluxe'
 
+        if report.get('matched_prices'):
+            # Keep distinct cultivars separate from legacy synonym mappings.
+            base = variety_raw
+            for suffix in ('GENERAL MARKET', 'DELUXE', 'TALU'):
+                if base.endswith(' ' + suffix):
+                    base = base[:-len(suffix)-1]
+                    grade = suffix.title()
+                    break
+            historical_variety = {
+                'TEJA': 'Teja', 'ARMOUR': 'Armoor', '355 BYADGI': 'Byadgi',
+                'BYADGI': 'Byadgi', '334/S10': '334/S10', 'SEED': 'Seed',
+                '334': '334/Sannam',
+            }.get(base, base)
+            if price['category'] != 'AC':
+                grade = price['category'] + ' ' + grade
+        if not historical_variety:
+            continue
         rows_to_insert.append({
             'date': iso_date,
             'variety': historical_variety,
@@ -420,7 +442,19 @@ def normalize_report_date(date_str: str) -> str:
 
 def fetch_latest_prices(client: bigquery.Client) -> dict:
     query = f"""
-        WITH normalized AS (
+        WITH report_rows AS (
+          SELECT report_date, market, state, arrivals, category, variety, min_price,
+                 max_price, mid_price, note, market_status, summary_text, ingested_at
+          FROM `{PROJECT_ID}.{DATASET_ID}.{CHILLI_PRICES_VIEW}`
+          WHERE category != 'SUMMARY'
+          UNION ALL
+          -- The clean view drops all but one comment in a multi-line summary.
+          SELECT report_date, market, state, arrivals, category, variety, min_price,
+                 max_price, mid_price, note, market_status, summary_text, ingested_at
+          FROM `{PROJECT_ID}.{DATASET_ID}.{TABLE_ID}`
+          WHERE category = 'SUMMARY'
+          QUALIFY ingested_at = MAX(ingested_at) OVER (PARTITION BY report_date, market, state)
+        ), normalized AS (
           SELECT
             report_date,
             market,
@@ -433,7 +467,7 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
             mid_price,
             note,
             market_status,
-            summary_text,
+            summary_text, ingested_at,
             CASE
               WHEN SAFE.PARSE_DATE('%Y-%m-%d', report_date) IS NOT NULL THEN SAFE.PARSE_DATE('%Y-%m-%d', report_date)
               WHEN SAFE.PARSE_DATE('%d.%m.%Y', report_date) IS NOT NULL THEN SAFE.PARSE_DATE('%d.%m.%Y', report_date)
@@ -441,7 +475,7 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
               WHEN SAFE.PARSE_DATE('%m.%d.%Y', report_date) IS NOT NULL THEN SAFE.PARSE_DATE('%m.%d.%Y', report_date)
               ELSE NULL
             END AS parsed_date
-          FROM `{PROJECT_ID}.{DATASET_ID}.{CHILLI_PRICES_VIEW}`
+          FROM report_rows
         )
         SELECT
           report_date,
@@ -455,12 +489,12 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
           mid_price,
           note,
           market_status,
-          summary_text
+          summary_text, ingested_at
         FROM normalized
         WHERE parsed_date = (
           SELECT MAX(parsed_date) FROM normalized
         )
-        ORDER BY category, variety
+        ORDER BY category, variety, summary_text
     """
     results = client.query(query).result()
     rows = [dict(row.items()) for row in results]
@@ -471,6 +505,11 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
         'arrivals': {}, 'prices': [], 'summary': [], 'market_status': ''
       }
 
+    # A corrected full image replaces stale same-day labels from older batches.
+    batches = [r['ingested_at'] for r in rows if r.get('summary_text') == 'verified-image-v1']
+    if batches:
+        newest_image = max(batches)
+        rows = [r for r in rows if r['ingested_at'] >= newest_image]
     first = rows[0]
     report = {
       'report_date': first.get('report_date', ''),
@@ -486,17 +525,17 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
       if row.get('category') == 'SUMMARY':
         text = row.get('summary_text', '')
         if text:
-          report['summary'].append(text)
+          report['summary'].extend(text.splitlines())
         continue
 
       arrivals_raw = row.get('arrivals') or '{}'
       if isinstance(arrivals_raw, str):
         try:
-          report['arrivals'] = eval(arrivals_raw)
+          report['arrivals'] = ast.literal_eval(arrivals_raw)
         except Exception:
           report['arrivals'] = {}
 
-      if row.get('category') in ('AC', 'NON AC') and row.get('variety'):
+      if row.get('category') in ('AC', 'NON AC', 'NEW') and row.get('variety'):
         report['prices'].append({
           'category': row.get('category', ''),
           'variety': row.get('variety', ''),
@@ -670,6 +709,10 @@ class ParsedReport(BaseModel):
 
 @app.post("/api/reports/parse", dependencies=[Depends(require_admin)])
 def parse_report_with_llm(request: ParseRequest):
+    return extract_text_report(request.raw_text)
+
+
+def extract_text_report(raw_text: str):
     if not OPENAI_API_KEY or not OpenAI:
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
 
@@ -704,7 +747,7 @@ Rules:
 - market_status: one of "steady", "weak", "up", "down"
 
 Raw text:
-""" + request.raw_text
+""" + raw_text
 
         response = client.responses.create(
             model="gpt-4o-mini",
@@ -743,70 +786,21 @@ class ImageParseRequest(BaseModel):
 
 @app.post("/api/reports/parse-image", dependencies=[Depends(require_admin)])
 def parse_report_image(req: ImageParseRequest):
+    return extract_image_report(req.image_base64, req.filename)
+
+
+def extract_image_report(image_base64: str, filename: str):
     if not OPENAI_API_KEY or not OpenAI:
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
 
     try:
-        for _key in ['HTTP_PROXY', 'HTTPS_PROXY', 'OPENAI_PROXY', 'ALL_PROXY', 'NO_PROXY']:
-            os.environ.pop(_key, None)
-        client = OpenAI(api_key=OPENAI_API_KEY)
-
-        prompt = """Read this Guntur chilli market report image and return ONLY valid JSON (no markdown) with this exact schema:
-{
-  "report_date": "DD.MM.YYYY",
-  "market": "Guntur",
-  "state": "Andhra Pradesh",
-  "arrivals": {"ac": "40,000 bags approx", "non_ac": "..."},
-  "prices": [
-    {"category": "AC", "variety": "TEJA", "min": 18000, "max": 22000, "mid": 20000, "note": "General market"}
-  ],
-  "summary": ["Mostly medium/medium best"],
-  "market_status": "steady"
-}
-Rules:
-- report_date format DD.MM.YYYY
-- prices in RUPEES PER QUINTAL (multiply any Rs/kg value by 100)
-- category: "AC" or "NON AC"
-- variety normalized to standard names (TEJA, 341, ARMOUR, 334, BYADGI, DD, NO 5, 2043, BULLET, CLASSIC, SEED, FATKI, etc.)
-- note: extract notes like "General market", "Deluxe Qlts not available", etc.
-- summary: extract market summary points
-- market_status: one of "steady", "weak", "up", "down"
-"""
-
-        mime = 'image/jpeg'
-        if req.filename.lower().endswith('.png'):
-            mime = 'image/png'
-        elif req.filename.lower().endswith('.webp'):
-            mime = 'image/webp'
-
-        response = client.responses.create(
-            model="gpt-4o-mini",
-            input=[
-                {"role": "system", "content": "You are a market report image parser. Return only valid JSON, no markdown, no explanations."},
-                {"role": "user", "content": [
-                    {"type": "input_text", "text": prompt},
-                    {"type": "input_image", "image_url": f"data:{mime};base64,{req.image_base64}"},
-                ]},
-            ],
-            temperature=0,
-        )
-
-        content = response.output[0].content[0].text.strip()
-        if content.startswith("```"):
-            content = content.split("```")[1]
-            if content.lower().startswith("json"):
-                content = content[4:]
-            content = content.strip()
-
-        parsed = json.loads(content)
-        return parsed
-
-    except HTTPException:
-        raise
-    except Exception as e:
-        import traceback
-        traceback.print_exc()
-        raise HTTPException(status_code=500, detail=f"Image parse error: {str(e)}")
+        return report_image.extract(OPENAI_API_KEY, image_base64, filename)
+    except (ValueError, TypeError, KeyError) as exc:
+        print("Unverified report image:", type(exc).__name__)
+        raise HTTPException(422, "Could not verify every row. Retry with a clearer image or paste the text.") from None
+    except Exception as exc:
+        print("Image extraction failed:", type(exc).__name__)
+        raise HTTPException(502, "Image parser unavailable. Please retry.") from None
 
 
 @app.get("/api/prices/history")
@@ -911,6 +905,10 @@ def get_latest_prices():
 
 @app.post("/api/reports/json", dependencies=[Depends(require_admin)])
 def ingest_parsed_report(report: Dict[str, Any]):
+    return publish_report(report)
+
+
+def publish_report(report: Dict[str, Any]):
     if not report.get('report_date', '').strip():
         raise HTTPException(status_code=400, detail="report_date is required")
 
@@ -935,6 +933,22 @@ def ingest_parsed_report(report: Dict[str, Any]):
         import traceback
         traceback.print_exc()
         raise HTTPException(status_code=500, detail=str(e))
+
+
+# ─── Telegram report approval ──────────────────────────────────────────────────
+
+if __package__:
+    from . import telegram_reports, report_image
+else:
+    import telegram_reports, report_image
+
+
+@app.post("/api/telegram/webhook", include_in_schema=False)
+def telegram_webhook(request: Request, update: dict):
+    return telegram_reports.handle(
+        request.headers.get("X-Telegram-Bot-Api-Secret-Token", ""),
+        update, extract_text_report, extract_image_report, publish_report,
+    )
 
 
 # ─── Enquiry Models ────────────────────────────────────────────────────────────

@@ -3,3 +3,5 @@
 !Dockerfile
 !requirements.txt
 !main.py
+!telegram_reports.py
+!report_image.py

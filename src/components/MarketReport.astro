@@ -14,7 +14,11 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   <div class="arrivals-card">
     <h3>Latest arrivals</h3>
     <div class="arrivals-grid">
-      <div class="arrival-item">
+      <div class="arrival-item" id="newArrivalItem" style="display:none">
+        <span class="arrival-label">New arrivals</span>
+        <span class="arrival-value" id="newArrivals">—</span>
+      </div>
+      <div class="arrival-item" id="nonAcItem">
         <span class="arrival-label">Non-AC</span>
         <span class="arrival-value" id="nonAcArrivals">—</span>
       </div>
@@ -26,7 +30,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   </div>
 
   <div class="prices-table-wrapper">
-    <h3>Latest prices</h3>
+    <h3>Latest prices<span id="priceCount"></span></h3>
     <div class="table-scroll">
       <table class="market-prices-table">
         <thead>
@@ -112,6 +116,11 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       });
 
     function renderPrices(data) {
+      const arrivals = data.arrivals || {};
+      document.getElementById('newArrivalItem').style.display = arrivals.new ? '' : 'none';
+      document.getElementById('newArrivals').textContent = arrivals.new || '—';
+      document.getElementById('nonAcItem').style.display = arrivals.new && !arrivals.non_ac ? 'none' : '';
+      document.getElementById('priceCount').textContent = data.prices?.length ? ' (' + data.prices.length + ')' : '';
       document.getElementById('reportDate').textContent = data.report_date || '—';
       document.getElementById('marketLocation').textContent = (data.market || 'Guntur') + ', ' + (data.state || 'Andhra Pradesh');
       document.getElementById('nonAcArrivals').textContent = (data.arrivals && data.arrivals.non_ac) || '—';

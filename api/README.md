@@ -88,3 +88,32 @@ After deployment, set the API URL in your Astro site:
 # .env file in project root
 PUBLIC_API_URL=https://devikaexim-market-api-xxx.run.app
 ```
+## Telegram report review (optional)
+
+The webhook stays disabled unless all settings below are present. The existing
+outgoing enquiry group is independent. Never use the group ID as an admin ID.
+
+1. Confirm the bot has no competing webhook or polling process. Verify each
+   operator's numeric Telegram user ID from a private message with a unique
+   challenge. Set `TELEGRAM_ADMIN_IDS` to the comma-separated verified IDs.
+2. Set TELEGRAM_FIRESTORE_DATABASE to the dedicated Standard Native database
+   telegram-reports in asia-south1. The runtime needs document create, read,
+   query and delete access. No client credentials belong on the website.
+   Set TELEGRAM_ACTIVE_FROM to the activation time in Unix seconds.
+   Approval expires after 30 minutes. Subsequent authorized requests clean up
+   expired drafts and day-old deduplication records in batches, without paid TTL.
+   Send /test for a synthetic report with only a Discard button.
+3. Store a random URL-safe webhook secret in Secret Manager. Bind it as
+   `TELEGRAM_WEBHOOK_SECRET`. Reuse the existing bot and OpenAI secrets.
+4. Deploy the API. Register the HTTPS endpoint `/api/telegram/webhook` through
+   Telegram setWebhook with the same secret_token and only message and
+   callback_query updates. Keep tokens out of command history and logs.
+5. In a private bot chat, send one text report or a single image and test Discard
+   first. Publish writes real BigQuery rows. Check the report date, units and
+   ranges before approving. The original sender alone can decide within 30 minutes.
+
+Each update and each decision uses a create-only Firestore document. A fresh forward creates
+a separate draft even if the contents match. If the result is uncertain, inspect
+both price tables before resubmitting. A crash after claiming an update can
+require a fresh forward. Processing runs during the webhook request. To disable
+incoming reports, remove the webhook and unset the admin IDs.

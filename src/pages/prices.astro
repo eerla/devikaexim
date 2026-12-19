@@ -90,7 +90,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
             var select = document.getElementById('varietySelect');
             select.innerHTML = '';
             if (data.varieties && data.varieties.length) {
-              var groups = {};
+              var groups = Object.create(null);
               data.varieties.forEach(function(v) {
                 if (!groups[v.variety]) groups[v.variety] = [];
                 groups[v.variety].push(v.grade);
@@ -189,7 +189,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         }
 
         if (!filtered.length) {
-          chartDiv.innerHTML = '<p style="text-align:center; padding: 40px; color: #6b7280;">No data for ' + variety + ' - ' + grade + '</p>';
+          chartDiv.textContent = 'No data for ' + variety + ' - ' + grade;
           return;
         }
 

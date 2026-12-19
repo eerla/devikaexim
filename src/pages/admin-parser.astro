@@ -303,8 +303,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
       document.getElementById('pvDate').textContent = parsed.report_date || '—';
       document.getElementById('pvMarket').textContent = (parsed.market || 'Guntur') + ', ' + (parsed.state || 'Andhra Pradesh');
-      document.getElementById('pvArrivals').textContent = 'Non-AC: ' + (parsed.arrivals && parsed.arrivals.non_ac ? parsed.arrivals.non_ac : '—') + ' | AC: ' + (parsed.arrivals && parsed.arrivals.ac ? parsed.arrivals.ac : '—');
-      document.getElementById('pvPrices').textContent = (parsed.prices ? parsed.prices.length : 0) + ' varieties';
+      const arrivals = parsed.arrivals || {};
+      document.getElementById('pvArrivals').textContent = [['AC', arrivals.ac], ['Non-AC', arrivals.non_ac], ['New', arrivals.new]]
+        .filter(([, count]) => count != null).map(([label, count]) => label + ': ' + count).join(' | ') || '—';
+      document.getElementById('pvPrices').textContent = parsed.prices.length + ' price rows' +
+        (parsed.matched_prices ? ' · Both readings matched' : '');
       document.getElementById('pvStatus').textContent = parsed.market_status || '—';
       document.getElementById('pvSummary').textContent = (parsed.summary ? parsed.summary.length : 0) + ' items';
 
