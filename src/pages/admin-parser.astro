@@ -58,6 +58,9 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <div class="preview-row"><span>Prices:</span><strong id="pvPrices">—</strong></div>
           <div class="preview-row"><span>Status:</span><strong id="pvStatus">—</strong></div>
           <div class="preview-row"><span>Summary:</span><strong id="pvSummary">—</strong></div>
+          <p id="pvCommentary"></p>
+          <p id="pvComparison"></p>
+          <strong id="pvAlerts" role="status"></strong>
         </div>
 
         <div class="preview-card">
@@ -65,7 +68,7 @@ import BaseLayout from '../layouts/BaseLayout.astro';
           <div class="table-scroll">
             <table class="mini-table">
               <thead>
-                <tr><th>Category</th><th>Variety</th><th>Min</th><th>Max</th><th>Note</th></tr>
+                <tr><th>Category</th><th>Variety</th><th>Min</th><th>Max</th><th>Midpoint change</th><th>Note</th></tr>
               </thead>
               <tbody id="pvTableBody"></tbody>
             </table>
@@ -332,19 +335,29 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         (parsed.matched_prices ? ' · Both readings matched' : '');
       document.getElementById('pvStatus').textContent = parsed.market_status || '—';
       document.getElementById('pvSummary').textContent = (parsed.summary ? parsed.summary.length : 0) + ' items';
+      const comparison = parsed.comparison;
+      document.getElementById('pvCommentary').textContent = parsed.commentary ? 'AI commentary · ' + parsed.commentary : '';
+      document.getElementById('pvComparison').textContent = comparison?.previous_date
+        ? 'Midpoints vs ' + comparison.previous_date + ' · ' + comparison.matched + ' matching quotes'
+        : 'Previous trading day comparison unavailable.';
+      document.getElementById('pvAlerts').textContent = comparison?.alerts
+        ? '⚠ Check ' + comparison.alerts + ' moves of ' + comparison.threshold + '% or more before publishing.' : '';
 
       var tbody = document.getElementById('pvTableBody');
       tbody.innerHTML = '';
       if (parsed.prices && parsed.prices.length) {
-        parsed.prices.forEach(function (p) {
+        parsed.prices.forEach(function (p, index) {
           var tr = document.createElement('tr');
-          [p.category, p.variety, '₹' + (p.min ?? 0).toLocaleString(), '₹' + (p.max ?? 0).toLocaleString(), p.note || '—'].forEach(value => {
+          const move = comparison?.rows?.[index];
+          const delta = move ? (move.alert ? '⚠ ' : '') + (move.percent > 0 ? '+' : '') +
+            move.percent + '% (₹' + move.previous_mid + ' → ₹' + move.mid + ')' : '—';
+          [p.category, p.variety, '₹' + (p.min ?? 0).toLocaleString(), '₹' + (p.max ?? 0).toLocaleString(), delta, p.note || '—'].forEach(value => {
             tr.insertCell().textContent = value ?? '';
           });
           tbody.appendChild(tr);
         });
       } else {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #6b7280;">No prices found</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">No prices found</td></tr>';
       }
 
       document.getElementById('pvJson').textContent = currentJson;

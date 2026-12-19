@@ -131,3 +131,17 @@ Replacement applies to a complete Guntur report for one market date. It
 replaces that day's market rows and associated historical keys. History
 outside those keys is preserved. Image verification uses two readings and
 at most one extra reading on disagreement. Manual Re-parse starts a new check.
+
+## Market commentary and price movements
+
+Both AI parsers request a short market note in their existing responses.
+Review the note before approving publication. If available, the note is saved as
+a COMMENTARY row in chilli_prices, separate from source notes and price rows.
+It does not change duplicate detection. Older reports are not backfilled.
+
+Comparisons use the latest published batch on the nearest earlier report
+date for the same market and state. Only unambiguous category, label and grade
+matches qualify. The percentage uses the arithmetic midpoint of each price
+range. PRICE_ALERT_PERCENT defaults to 10 and applies in both directions.
+Flags appear inline during Telegram and admin review and on the published
+website. They do not send standalone notifications or approve reports.

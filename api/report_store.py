@@ -59,6 +59,8 @@ def signature(rows):
     prices = []
     comments = []
     for row in rows:
+        if row["category"] == "COMMENTARY":
+            continue
         if row["category"] == "SUMMARY":
             comments.extend((row["summary_text"] or "").splitlines())
         else:

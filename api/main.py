@@ -309,6 +309,12 @@ def price_rows(report):
                 'summary_text': 'verified-image-v1' if verified else '',
                 'ingested_at': now,
             })
+        # Independent from source comments, prices and their duplicate signature.
+        note = market_insights.commentary(report.get("commentary"))
+        if note:
+            rows_to_insert.append(dict(rows_to_insert[0], category="COMMENTARY", variety="",
+                                       min_price=None, max_price=None, mid_price=None,
+                                       note=None, summary_text=note))
         # The clean view retains one SUMMARY record per date.
         summaries = report.get('summary', [])
         if verified and summaries:
@@ -542,6 +548,9 @@ def fetch_latest_prices(client: bigquery.Client) -> dict:
     }
 
     for row in rows:
+      if row.get('category') == 'COMMENTARY':
+        report['commentary'] = market_insights.commentary(row.get('summary_text'))
+        continue
       if row.get('category') == 'SUMMARY':
         text = row.get('summary_text', '')
         if text:
@@ -724,6 +733,20 @@ def parse_report_with_llm(request: ParseRequest):
     return extract_text_report(request.raw_text)
 
 
+def with_comparisons(report, client=None):
+    # A lookup outage must not prevent access to the original price report.
+    report.pop("comparison", None)
+    if not report.get("prices"):
+        return report
+    try:
+        day = datetime.strptime(normalize_report_date(report["report_date"]), "%Y-%m-%d").date()
+        return market_insights.enrich(client or get_bq_client(),
+                                      f"{PROJECT_ID}.{DATASET_ID}.{TABLE_ID}", report, day)
+    except Exception as exc:
+        print("Market comparison unavailable:", type(exc).__name__)
+        return report
+
+
 def extract_text_report(raw_text: str):
     if not OPENAI_API_KEY or not OpenAI:
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
@@ -739,25 +762,28 @@ def extract_text_report(raw_text: str):
   "report_date": "DD.MM.YYYY",
   "market": "Guntur",
   "state": "Andhra Pradesh",
-  "arrivals": {"ac": "40,000 bags approx", "non_ac": "..."},
-  "prices": [
-    {"category": "AC", "variety": "TEJA", "min": 18000, "max": 22000, "mid": 20000, "note": "General market"}
-  ],
-  "summary": ["Mostly medium/medium best"],
-  "market_status": "steady"
+  "arrivals": {},
+  "prices": [],
+  "summary": [],
+  "market_status": "",
+  "commentary": ""
 }
 
 Rules:
-- report_date format: DD.MM.YYYY
-- market is always "Guntur", state is always "Andhra Pradesh"
-- arrivals: extract AC and NON AC bag counts
-- prices: extract min/max/mid prices in RUPEES PER QUINTAL (multiply kg prices by 100)
-- category: "AC" or "NON AC"
-- variety: normalize to standard names (TEJA, 341, ARMOUR, 334/SANNAM, BYADGI, DD, BANGARAM, ROMI, NO 5, 2043, BULLET, CLASSIC, SEED, FATKI, etc.)
-- note: extract any notes like "General market", "Deluxe Qlts not available", etc.
-- summary: extract market summary points
-- market_status: one of "steady", "weak", "up", "down"
+- report_date format DD.MM.YYYY. Market Guntur, state Andhra Pradesh.
+- arrivals: only include reported bag counts as strings keyed by ac, non_ac or new. Otherwise use {}.
+- prices: one object per quoted grade with category, variety, min, max, unit and note.
+  Copy min and max as numbers exactly as printed, without currency symbols or commas.
+  Never multiply, scale or convert prices. Unit is "quintal" unless the source
+  explicitly states a per kg price, in which case use "kg".
+  For a single quote use that price for both endpoints.
+- category: "AC", "NON AC" or "NEW". Keep new arrivals separate.
+- variety: uppercase. Preserve numbers, aliases, slash names and grade qualifiers.
+- note: only modifiers explicitly attached to this price line, otherwise an empty string.
+- summary: only verbatim source market notes.
+- market_status: only where explicitly stated, otherwise an empty string.
 
+""" + market_insights.COMMENTARY_PROMPT + """
 Raw text:
 """ + raw_text
 
@@ -767,7 +793,7 @@ Raw text:
                 {"role": "system", "content": "You are a market report parser. Return only valid JSON, no markdown, no explanations."},
                 {"role": "user", "content": prompt}
             ],
-            temperature=0
+            temperature=0, store=False, extra_body={"text": {"format": {"type": "json_object"}}}
         )
 
         content = response.output[0].content[0].text
@@ -781,7 +807,12 @@ Raw text:
         content = content.strip()
 
         parsed = json.loads(content)
-        return parsed
+        try:
+            market_insights.normalize_text_prices(parsed["prices"], raw_text)
+        except (ValueError, TypeError, KeyError, ArithmeticError):
+            raise HTTPException(422, "Check price amounts and units against the source and retry.") from None
+        parsed["commentary"] = market_insights.commentary(parsed.get("commentary"))
+        return with_comparisons(parsed)
 
     except HTTPException:
         raise
@@ -806,7 +837,7 @@ def extract_image_report(image_base64: str, filename: str):
         raise HTTPException(status_code=500, detail="LLM parsing not configured")
 
     try:
-        return report_image.extract(OPENAI_API_KEY, image_base64, filename)
+        return with_comparisons(report_image.extract(OPENAI_API_KEY, image_base64, filename))
     except (ValueError, TypeError, KeyError) as exc:
         print("Unverified report image:", type(exc).__name__)
         raise HTTPException(422, "Could not verify every row. Retry with a clearer image or paste the text.") from None
@@ -908,7 +939,7 @@ def get_latest_prices():
         return cached
     try:
         client = get_bq_client()
-        report = fetch_latest_prices(client)
+        report = with_comparisons(fetch_latest_prices(client), client)
         cache_set(cache_key, report)
         return report
     except Exception as e:
@@ -951,9 +982,9 @@ def publish_report(report: Dict[str, Any], *, expected=None):
 # ─── Telegram report approval ──────────────────────────────────────────────────
 
 if __package__:
-    from . import telegram_reports, report_image, report_store
+    from . import telegram_reports, report_image, report_store, market_insights
 else:
-    import telegram_reports, report_image, report_store
+    import telegram_reports, report_image, report_store, market_insights
 
 
 @app.post("/api/telegram/webhook", include_in_schema=False)

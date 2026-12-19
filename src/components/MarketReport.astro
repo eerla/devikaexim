@@ -31,6 +31,14 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
 
   <div class="prices-table-wrapper">
     <h3>Latest prices<span id="priceCount"></span></h3>
+    <div class="daily-insights" id="dailyInsights" hidden>
+      <div id="marketNote" hidden>
+        <strong>AI market commentary</strong>
+        <p id="dailyNote"></p>
+      </div>
+      <p id="comparisonBasis"></p>
+      <p id="movementWarning" hidden></p>
+    </div>
     <div class="table-scroll">
       <table class="market-prices-table">
         <thead>
@@ -39,12 +47,13 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
             <th>Variety</th>
             <th>Min (₹)</th>
             <th>Max (₹)</th>
+            <th>Midpoint change</th>
             <th>Note</th>
           </tr>
         </thead>
         <tbody id="pricesTableBody">
           <tr>
-            <td colspan="5" style="text-align:center; padding: 24px; color: #6b7280;">
+            <td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">
               Loading prices...
             </td>
           </tr>
@@ -65,7 +74,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   (function() {
     var API_URL = window.API_URL || '';
     if (!API_URL) {
-      document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #6b7280;">API not configured</td></tr>';
+      document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">API not configured</td></tr>';
       return;
     }
 
@@ -111,11 +120,22 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
         if (cached) return;
         document.getElementById('reportDate').textContent = 'Unavailable';
         document.getElementById('marketSummaryList').textContent = 'Market summary unavailable';
-        document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #991b1b;">Failed to load prices</td></tr>';
+        document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #991b1b;">Failed to load prices</td></tr>';
         console.error('Failed to fetch prices:', err);
       });
 
     function renderPrices(data) {
+      const comparison = data.comparison;
+      const warning = document.getElementById('movementWarning');
+      document.getElementById('dailyInsights').hidden = !data.commentary && !comparison;
+      document.getElementById('marketNote').hidden = !data.commentary;
+      document.getElementById('dailyNote').textContent = data.commentary || '';
+      document.getElementById('comparisonBasis').textContent = comparison?.previous_date
+        ? 'Compared with ' + comparison.previous_date + ' · ' + comparison.matched + ' matching quotes. A dash means no comparable price.'
+        : 'No previous report available for comparison.';
+      warning.hidden = !comparison?.alerts;
+      warning.textContent = comparison?.alerts
+        ? 'Large moves · ' + comparison.alerts + ' at or above ' + comparison.threshold + '% in either direction.' : '';
       const arrivals = data.arrivals || {};
       document.getElementById('newArrivalItem').style.display = arrivals.new ? '' : 'none';
       document.getElementById('newArrivals').textContent = arrivals.new || '—';
@@ -129,28 +149,37 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       var tbody = document.getElementById('pricesTableBody');
       tbody.innerHTML = '';
       if (data.prices && data.prices.length) {
-        data.prices.forEach(function(p) {
+        data.prices.forEach(function(p, index) {
           var tr = document.createElement('tr');
           var categoryClass = (p.category || '').toLowerCase().replace(/[^a-z]/g, '-');
           const badge = document.createElement('span');
           badge.className = 'badge ' + categoryClass;
           badge.textContent = p.category || '';
           tr.insertCell().appendChild(badge);
+          const change = comparison?.rows?.[index];
+          const movement = change ? change.change > 0 ? 'gain' : change.change < 0 ? 'loss' : '' : '';
           const values = [
             ['variety-name', p.variety || ''],
             ['price', '₹' + Number(p.min_price ?? p.min ?? 0).toLocaleString()],
             ['price', '₹' + Number(p.max_price ?? p.max ?? 0).toLocaleString()],
+            ['mid-change ' + movement, change ? (change.alert ? '⚠ ' : '') +
+              (change.percent > 0 ? '+' : '') + change.percent + '%' : '—'],
             ['note', p.note || '—']
           ];
           values.forEach(([className, text]) => {
             const cell = tr.insertCell();
             cell.className = className;
             cell.textContent = text;
+            if (className.startsWith('mid-change') && change) {
+              const range = document.createElement('small');
+              range.textContent = '₹' + change.previous_mid.toLocaleString('en-IN') + ' → ₹' + change.mid.toLocaleString('en-IN');
+              cell.appendChild(range);
+            }
           });
           tbody.appendChild(tr);
         });
       } else {
-        tbody.innerHTML = '<tr><td colspan="5" style="text-align:center; padding: 24px; color: #6b7280;">No prices available</td></tr>';
+        tbody.innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">No prices available</td></tr>';
       }
 
       var summaryList = document.getElementById('marketSummaryList');
@@ -167,3 +196,23 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
     }
   })();
 </script>
+
+<style>
+  .daily-insights {
+    background: #faf7f0;
+    border-inline-start: 3px solid #a52a20;
+    border-radius: 0 10px 10px 0;
+    padding: 14px 18px;
+    margin-bottom: 14px;
+    color: #454138;
+    line-height: 1.55;
+  }
+  .daily-insights p { margin: 0; }
+  #marketNote { margin-bottom: 8px; }
+  #comparisonBasis { font-size: .88rem; }
+  #movementWarning { color: #864507; font-weight: 600; margin-top: 6px; }
+  .market-prices-table :global(.mid-change) { white-space: nowrap; font-weight: 650; }
+  .market-prices-table :global(.mid-change small) { display: block; color: #57534e; font-weight: 400; }
+  .market-prices-table :global(.gain) { color: #176444; }
+  .market-prices-table :global(.loss) { color: #ad241d; }
+</style>

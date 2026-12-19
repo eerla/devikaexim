@@ -34,6 +34,7 @@ class Report(BaseModel):
     prices: list[Price] = Field(min_length=1, max_length=60)
     summary: list[str] = Field(default_factory=list)
     market_status: str = ""
+    commentary: str = ""
     matched_prices: int | None = None
 
 
@@ -44,7 +45,17 @@ def preview(raw):
         raise ValueError("Unexpected date or market")
     lines = [f"Guntur · {report.report_date} · ₹ per quintal", report.market_status]
     lines.extend(f"{k}: {v}" for k, v in report.arrivals.items())
-    for p in report.prices:
+    changes = raw.get("comparison") or {}
+    comparisons = changes.get("rows", [])
+    if report.commentary:
+        lines.append(f"AI commentary · {report.commentary}")
+    if changes.get("previous_date"):
+        lines.append(f"Midpoints vs {changes['previous_date']} · {changes['matched']} comparable")
+        if changes["alerts"]:
+            lines.append(f"⚠ {changes['alerts']} moves of {changes['threshold']:g}% or more. Verify flagged rows.")
+    else:
+        lines.append("Previous trading day comparison unavailable.")
+    for i, p in enumerate(report.prices):
         if (p.category not in ("AC", "NON AC", "NEW") or not p.variety.strip()
                 or p.min > p.max or (p.mid is not None and not p.min <= p.mid <= p.max)):
             raise ValueError("Invalid price range")
@@ -52,6 +63,11 @@ def preview(raw):
         row = f"{p.category} · {p.variety}: {amount}"
         if p.mid is not None and p.min != p.max:
             row += f" (mid {p.mid:,})"
+        change = comparisons[i] if i < len(comparisons) else None
+        if change:
+            if change["alert"]:
+                row = "⚠ " + row
+            row += f" · {change['percent']:+g}%"
         lines.append(row + (f" · {p.note}" if p.note else ""))
     lines.extend(report.summary)
     if report.matched_prices:
@@ -60,11 +76,22 @@ def preview(raw):
         lines.append(f"Two readings matched · {report.matched_prices} price rows")
     lines.append("Check date, units and prices. Expires in 30 minutes.")
     text = "\n".join(lines)
-    if len(text.encode("utf-16-le")) > 8000 or any(
+    if any(len(line.encode("utf-16-le")) > 7400 for line in lines) or any(
         ord(c) < 32 and c != "\n" or c in "\u202e\u202d" for c in text
     ):
         raise ValueError("Cannot display full report")
     return report.model_dump(), text
+
+
+def send_preview(bot, body, **options):
+    # Keep approval buttons on the last part, after all prices and warnings.
+    chunk = ""
+    for line in body.splitlines():
+        if len((chunk + line).encode("utf-16-le")) > 8000:
+            bot.send(chunk.rstrip())
+            chunk = ""
+        chunk += line + "\n"
+    bot.send(chunk.rstrip(), **options)
 
 
 class Drafts:
@@ -160,7 +187,7 @@ def receive(message, bot, drafts, parse_text, parse_image, inspect_report):
         return bot.send("Could not verify this report against existing prices. Check grades and retry. Nothing published.")
     action = plan["action"]
     if action == "duplicate":
-        return bot.send(body + "\nAlready published. No changes made.")
+        return send_preview(bot, body + "\nAlready published. No changes made.")
     if not drafts.create(key, {"report": report, "plan": plan, "file_id": photo["file_id"] if photo else None, "demo": demo, "expires": time.time() + 1800}):
         raise RuntimeError("Draft conflict")
     buttons = [{"text": "Discard", "callback_data": "discard:" + key}]
@@ -174,7 +201,7 @@ def receive(message, bot, drafts, parse_text, parse_image, inspect_report):
         buttons.insert(0, {"text": "✅ Publish", "callback_data": "publish:" + key})
     if photo:
         buttons.insert(1, {"text": "Re-parse", "callback_data": "retry:" + key})
-    bot.send(body, reply_markup={"inline_keyboard": [buttons]})
+    send_preview(bot, body, reply_markup={"inline_keyboard": [buttons]})
 
 
 def decide(callback, bot, drafts, publish, parse_image, inspect_report):
