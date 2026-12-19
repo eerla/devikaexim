@@ -1,5 +1,8 @@
 ---
-const API_URL = import.meta.env.PUBLIC_API_URL || '';
+import { report } from '../data/market';
+const comparisons = report?.comparison?.rows;
+const arrivals = report?.arrivals;
+const money = (n: number) => '₹' + n.toLocaleString('en-IN');
 ---
 
 <section id="market-section" class="market-section">
@@ -8,23 +11,23 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       <h2>Guntur Chilli Market Report (₹ per quintal)</h2>
       <p class="market-location" id="marketLocation">Guntur, Andhra Pradesh</p>
     </div>
-    <span class="report-date" id="reportDate">Loading...</span>
+    <span class="report-date" id="reportDate" data-snapshot={report?.report_date}>{report?.report_date || "Loading..."}</span>
   </div>
 
   <div class="arrivals-card">
     <h3>Latest arrivals</h3>
     <div class="arrivals-grid">
-      <div class="arrival-item" id="newArrivalItem" style="display:none">
+      <div class="arrival-item" id="newArrivalItem" style={arrivals?.new ? "" : "display:none"}>
         <span class="arrival-label">New arrivals</span>
-        <span class="arrival-value" id="newArrivals">—</span>
+        <span class="arrival-value" id="newArrivals">{arrivals?.new || "—"}</span>
       </div>
-      <div class="arrival-item" id="nonAcItem">
+      <div class="arrival-item" id="nonAcItem" style={arrivals?.new && !arrivals.non_ac ? "display:none" : ""}>
         <span class="arrival-label">Non-AC</span>
-        <span class="arrival-value" id="nonAcArrivals">—</span>
+        <span class="arrival-value" id="nonAcArrivals">{arrivals?.non_ac || "—"}</span>
       </div>
       <div class="arrival-item">
         <span class="arrival-label">AC</span>
-        <span class="arrival-value" id="acArrivals">—</span>
+        <span class="arrival-value" id="acArrivals">{arrivals?.ac || "—"}</span>
       </div>
     </div>
   </div>
@@ -52,11 +55,14 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
           </tr>
         </thead>
         <tbody id="pricesTableBody">
-          <tr>
-            <td colspan="6" style="text-align:center; padding: 24px; color: #6b7280;">
-              Loading prices...
-            </td>
-          </tr>
+          {report ? report.prices.map((p, index) => (
+            <tr>
+              <td>{p.category}</td><td class="variety-name">{p.variety}</td>
+              <td class="price">{money(p.min)}</td><td class="price">{money(p.max)}</td>
+              <td>{comparisons?.[index] ? comparisons[index].percent + '%' : '—'}</td>
+              <td>{p.note || '—'}</td>
+            </tr>
+          )) : <tr><td colspan="6">Loading prices...</td></tr>}
         </tbody>
       </table>
     </div>
@@ -65,7 +71,8 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   <div class="market-summary">
     <h3>Market Summary</h3>
     <ul id="marketSummaryList">
-      <li>Loading...</li>
+      {report?.commentary && <li>{report.commentary}</li>}
+      {report ? report.summary.map(item => <li>{item}</li>) : <li>Loading...</li>}
     </ul>
   </div>
 </section>
@@ -102,8 +109,9 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
     }
 
     var cacheKey = 'devikaexim:latest:prices';
+    var snapshot = document.getElementById("reportDate").dataset.snapshot;
     var cached = getCached(cacheKey, 300000); // 5 minutes
-    if (cached) {
+    if (cached && !snapshot) {
       renderPrices(cached);
     }
 
@@ -117,7 +125,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
         renderPrices(data);
       })
       .catch(function(err) {
-        if (cached) return;
+        if (cached || snapshot) return;
         document.getElementById('reportDate').textContent = 'Unavailable';
         document.getElementById('marketSummaryList').textContent = 'Market summary unavailable';
         document.getElementById('pricesTableBody').innerHTML = '<tr><td colspan="6" style="text-align:center; padding: 24px; color: #991b1b;">Failed to load prices</td></tr>';

@@ -1,5 +1,4 @@
 User-agent: *
-Allow: /
 Disallow: /admin-parser.html
 Disallow: /admin-parser
 Disallow: /api/
@@ -8,5 +7,6 @@ Disallow: /node_modules/
 Disallow: /dist/
 Disallow: /scripts/
 Disallow: /api
+Allow: /
 
 Sitemap: https://devikaexim.in/sitemap.xml

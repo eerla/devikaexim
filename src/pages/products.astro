@@ -1,11 +1,11 @@
 ---
+import { photoAttrs } from '../data/photo';
 import BaseLayout from '../layouts/BaseLayout.astro';
 
 import EnquiryForm from '../components/EnquiryForm.astro';
 import products from '../data/products.json';
 
 const categories = ['All products', 'Whole chillies', 'Powder & flakes', 'Other spices'];
-// Only the seven whole chillies currently have dedicated routes in [slug].astro.
 const listings: Record<string, [string, string, number, string]> = {
   teja: ['Teja S17', 'High heat · Earthy aroma', 1, 'TEJA'],
   '334-sannam': ['334 Sannam', 'Medium heat · Fruity notes', 1, '334'],
@@ -44,8 +44,8 @@ const listings: Record<string, [string, string, number, string]> = {
         const [first, second] = product.slug === 'byadgi' ? [...product.images].reverse() : product.images;
         return (
           <article data-category={category}>
-            <img src={first} alt={name} loading={index < 3 ? 'eager' : 'lazy'} />
-            <h2>{name}</h2>
+            <img src={first} alt={name} {...photoAttrs(first)} loading={index === 0 ? 'eager' : 'lazy'} />
+            <h2><a style="color:inherit;font:inherit;padding:0" href={`/${product.slug}.html`}>{name}</a></h2>
             <p>{summary}</p>
             <details>
               <summary aria-label={`Details for ${name}`}>
@@ -53,13 +53,13 @@ const listings: Record<string, [string, string, number, string]> = {
               </summary>
               <a href="#enquire-form" data-variety={variety} data-product={name}>Enquire now →</a>
               <p>{product.description}</p>
-              <img src={second} loading="lazy" alt={`Another view of ${name}`} />
+              <img src={second} {...photoAttrs(second)} alt={`Another view of ${name}`} />
               <dl>
                 {product.features.map(({feature, value}) => (
                   <div><dt>{feature}</dt> <dd>{value}</dd></div>
                 ))}
               </dl>
-              {category === 1 && <a href={`/${product.slug}.html`}>Open product page ↗</a>}
+              <a href={`/${product.slug}.html`}>Open product page ↗</a>
             </details>
           </article>
         );

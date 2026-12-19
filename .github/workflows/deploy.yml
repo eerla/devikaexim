@@ -1,6 +1,10 @@
 name: Deploy to GitHub Pages
 
 on:
+  workflow_dispatch:
+  schedule:
+    # Refresh the static report at 14:15 and 19:15 IST on weekdays.
+    - cron: '45 8,13 * * 1-5'
   push:
     branches: [ main ]
 
@@ -25,6 +29,9 @@ jobs:
 
       - run: npm ci
       - run: npm run build
+      - run: npm run check:seo
+        env:
+          REQUIRE_MARKET_SNAPSHOT: 'true'
 
       - uses: actions/upload-pages-artifact@v4
         with:

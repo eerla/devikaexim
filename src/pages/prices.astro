@@ -1,6 +1,12 @@
 ---
 import '../styles/interior.css';
+import { report } from '../data/market';
 import BaseLayout from '../layouts/BaseLayout.astro';
+const comparison = report?.comparison;
+const matches = report?.prices.flatMap((price, index) => {
+  const change = comparison?.rows[index];
+  return change ? [{ price, change }] : [];
+});
 ---
 
 <BaseLayout home quoteHref="/#enquire-form"
@@ -11,7 +17,8 @@ import BaseLayout from '../layouts/BaseLayout.astro';
 
   <div class="price-history-container">
     <div class="dx-label">Guntur Mirchi Yard · Price history</div>
-    <h1>Market <em>prices</em></h1>
+    <h1>Guntur chilli <em>price history</em></h1>
+    <a href="/guntur-chilli-price-today.html">See the latest Guntur market report →</a>
     <p class="price-history-subtitle">Compare daily maximum prices in rupees per quintal over a period of up to five years.</p>
 
     <div class="chart-controls">
@@ -41,6 +48,33 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     <div id="errorBox" class="error-box" style="display: none;"></div>
   </div>
 
+  {matches && matches.length > 0 && (
+    <section class="recent">
+      <h2>Two market reports compared</h2>
+      <p>Midpoints in rupees per quintal for matching grades on {comparison?.previous_date} and {report?.report_date}. The interactive chart above tracks daily highs.</p>
+      <div tabindex="0" role="region" aria-label="Recent market midpoints">
+        <table>
+          <thead><tr><th>Category and variety</th><th>{comparison?.previous_date}</th><th>{report?.report_date}</th><th>Change</th></tr></thead>
+          <tbody>
+            {matches.map(({price, change}) => (
+              <tr><th scope="row">{price.category} · {price.variety}</th>
+                <td>₹{change.previous_mid.toLocaleString('en-IN')}</td>
+                <td>₹{change.mid.toLocaleString('en-IN')}</td>
+                <td>{change.percent}%</td>
+              </tr>
+            ))}
+          </tbody>
+        </table>
+      </div>
+    </section>
+  )}
+  <style>
+    .recent {margin-top: 52px}
+    .recent div {overflow-x:auto}
+    .recent table {width:100%; white-space:nowrap}
+    .recent th, .recent td {padding:12px; border-bottom:1px solid #e6ded2}
+    .recent thead {background:#f5eee4}
+  </style>
   <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
   <script is:inline>
     (function() {
@@ -73,6 +107,12 @@ import BaseLayout from '../layouts/BaseLayout.astro';
         }
       }
 
+      if (!window.google?.charts) {
+        document.querySelector('.chart-controls').style.display = 'none';
+        document.getElementById('chart_div').textContent =
+          'The interactive chart could not load. Refresh the page to retry or open the latest market report above.';
+        return;
+      }
       google.charts.load('current', {'packages':['corechart']});
       google.charts.setOnLoadCallback(function() {
         loadVarieties();

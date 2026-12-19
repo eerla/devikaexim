@@ -1,0 +1,39 @@
+---
+import { photoAttrs } from '../data/photo';
+import '../styles/interior.css';
+import BaseLayout from '../layouts/BaseLayout.astro';
+---
+<BaseLayout home quoteHref="/#enquire-form" canonical="https://devikaexim.in/exports.html"
+  title="Indian Dried Red Chilli Exports from Guntur | Devika Exim"
+  description="Request an export quote for Indian dried red chillies. Specify grades, packing, shipment terms, destination port and required documents.">
+  <div class="dx-split">
+    <div>
+      <a class="dx-label" href="/products.html">Our products ↗</a>
+      <h1>Indian red chillies <em>for export</em></h1>
+      <p>Planning a shipment of Indian dried red chillies? Share your destination port and import requirements so Devika Exim can check the lot, packing and documents before quoting.</p>
+      <div class="dx-actions">
+        <a class="dx-button" href="/#enquire-form">Request a quote →</a>
+        <a href="https://wa.me/918341339975?text=Please%20quote%20for%20exports">Ask on WhatsApp ↗</a>
+      </div>
+    </div>
+    <img class="dx-photo" src="/assets/images/teja1.jpeg" {...photoAttrs('/assets/images/teja1.jpeg', true)} alt="Whole dried red chillies" />
+  </div>
+  <section class="guide">
+    <h2>What should I include in an export enquiry?</h2>
+  <ol>
+    <li><strong>Product and grade.</strong> Choose <a href="/teja.html">Teja S17</a> for heat or <a href="/byadgi.html">Byadgi</a> for colour. Specify stems, moisture limits and any required laboratory tests.</li>
+    <li><strong>Packing and volume.</strong> Give net weight in tonnes, bag size, labelling instructions and expected shipment month.</li>
+    <li><strong>Delivery terms.</strong> Include the destination country, port and preferred Incoterm. Ask which freight and insurance costs are included.</li>
+  </ol>
+  <h2>Which documents can accompany a shipment?</h2>
+  <p>Send your importer’s checklist before ordering. Ask us to confirm availability and cost of any required phytosanitary certificate, fumigation record, certificate of origin or lot analysis.</p>
+  <h2>Can I compare offers from different exporters?</h2>
+  <p>Compare the same grade, net weight, currency, named port and shipment window. A <a href="/guntur-chilli-price-today.html">Guntur market rate</a> alone does not include the cost of delivery overseas.</p>
+    <a class="dx-button" href="/#enquire-form">Send your requirements →</a>
+  </section>
+</BaseLayout>
+<style>
+  .guide { max-width: 800px; margin: 60px auto; }
+  .guide li { margin-bottom: 14px; }
+  .guide a:not(.dx-button) { text-decoration: underline; }
+</style>

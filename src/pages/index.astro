@@ -1,4 +1,5 @@
 ---
+import { photoAttrs } from '../data/photo';
 import BaseLayout from '../layouts/BaseLayout.astro';
 import MarketReport from '../components/MarketReport.astro';
 import PriceTrends from '../components/PriceTrends.astro';
@@ -6,9 +7,9 @@ import EnquiryForm from '../components/EnquiryForm.astro';
 ---
 
 <BaseLayout home
-  title="Devika Exim - Guntur Red Chillies Exporters | Dried Red Chilli & Chilli Powder Prices"
+  title="Guntur Red Chilli Exporters & Wholesale Suppliers | Devika Exim"
   description="Buy premium Guntur dried red chillies and chilli powder from Devika Exim. We supply Teja, 334 Sannam, Byadgi, 341, DD, Armoor and more. Daily market prices, wholesale & export available."
-  canonical="https://devikaexim.in"
+  canonical="https://devikaexim.in/"
 >
 
   <div id="devika">
@@ -33,13 +34,13 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </nav>
       </div>
       <figure>
-        <img src="/assets/images/bydgi1.jpg" alt="Sunlit dried red chillies in a jute sack" />
+        <img src="/assets/images/bydgi1.jpg" {...photoAttrs('/assets/images/bydgi1.jpg', true)} alt="Sunlit dried red chillies in a jute sack" />
         <figcaption>Byadgi · Whole dried chillies</figcaption>
       </figure>
     </section>
     <aside id="dx-market">
       <a class="live" href="#market-section">Live market prices ↓</a>
-      <span>Guntur Mirchi Yard · Andhra Pradesh</span>
+      <a href="/guntur-chilli-price-today.html">Guntur Mirchi Yard rates →</a>
       <a href="/prices.html">View price history →</a>
     </aside>
 
@@ -49,7 +50,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
       <div class="grid">
         <details>
           <summary>
-            <img src="/assets/images/teja1.jpeg" alt="Teja chillies" />
+            <img src="/assets/images/teja1.jpeg" {...photoAttrs('/assets/images/teja1.jpeg')} alt="Teja chillies" />
             Teja S17
           </summary>
           <p>A pungent variety for hot sauces and spice blends. Ask about stemmed or stemless lots.</p>
@@ -57,7 +58,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </details>
         <details>
           <summary>
-            <img src="/assets/images/334_1.jpeg" alt="Sannam chillies" />
+            <img src="/assets/images/334_1.jpeg" {...photoAttrs('/assets/images/334_1.jpeg')} alt="Sannam chillies" />
             334 Sannam
           </summary>
           <p>A versatile whole chilli for grinding, everyday cooking and blended seasonings.</p>
@@ -65,7 +66,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </details>
         <details>
           <summary>
-            <img src="/assets/images/cp.jpg" alt="Ground chilli powder" />
+            <img src="/assets/images/cp.jpg" {...photoAttrs('/assets/images/cp.jpg')} alt="Ground chilli powder" />
             Chilli powder
           </summary>
           <p>Tell us your preferred heat level, colour and pack size when requesting a quote.</p>
@@ -157,7 +158,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
       <div class="slider-container">
         <!-- Slide 1 -->
         <div class="slide">
-          <img src="/assets/images/teja2.jpeg" alt="Teja S17 Chilli">
+          <img src="/assets/images/teja2.jpeg" {...photoAttrs('/assets/images/teja2.jpeg')} alt="Teja S17 Chilli">
           <div class="slide-content">
             <h3>Teja S17 Dried Red Chilli</h3>
             <p>Known for its high heat and vibrant color. Ideal for adding a fiery kick to your dishes</p>
@@ -166,7 +167,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
 
         <!-- Slide 2 -->
         <div class="slide">
-          <img src="/assets/images/bydgi1.jpg" alt="Byadgi Chilli">
+          <img src="/assets/images/bydgi1.jpg" {...photoAttrs('/assets/images/bydgi1.jpg')} alt="Byadgi Chilli">
           <div class="slide-content">
             <h3>Byadgi Dried Red Chilli</h3>
             <p>Less spicy but rich in color, perfect for flavorful dishes and culinary garnishing</p>
@@ -175,7 +176,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
 
         <!-- Slide 3 -->
         <div class="slide">
-          <img src="/assets/images/cp.jpg" alt="Chilli Powder">
+          <img src="/assets/images/cp.jpg" {...photoAttrs('/assets/images/cp.jpg')} alt="Chilli Powder">
           <div class="slide-content">
             <h3>Pure Guntur Chilli Powder</h3>
             <p>Finely ground from premium Guntur chillies, this powder adds flavor and heat to every bite</p>
@@ -185,7 +186,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </div>
 
         <div class="slide">
-          <img src="/assets/images/334_2.jpeg" alt="334 Chilli">
+          <img src="/assets/images/334_2.jpeg" {...photoAttrs('/assets/images/334_2.jpeg')} alt="334 Chilli">
           <div class="slide-content">
             <h3>334 Dried Red Chilli</h3>
             <p>Moderately spicy with vibrant red color, ideal for enhancing flavor and adding a rich hue to culinary dishes</p>
@@ -193,7 +194,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </div>
 
         <div class="slide">
-          <img src="/assets/images/341.png" alt="341 Chilli">
+          <img src="/assets/images/341.png" {...photoAttrs('/assets/images/341.png')} alt="341 Chilli">
           <div class="slide-content">
             <h3>341 Dried Red Chilli</h3>
             <p>High in heat with a deep red color, perfect for adding intense spice and bold flavor to a variety of dishes</p>
@@ -201,7 +202,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
         </div>
 
         <div class="slide">
-          <img src="/assets/images/armoor.jpeg" alt="armoor Chilli">
+          <img src="/assets/images/armoor.jpeg" {...photoAttrs('/assets/images/armoor.jpeg')} alt="armoor Chilli">
           <div class="slide-content">
             <h3>Armoor Dried Red Chilli</h3>
             <p>Medium spiciness with a bright red color, ideal for adding balanced heat and rich flavor to curries and sauces</p>

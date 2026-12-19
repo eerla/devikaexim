@@ -21,19 +21,13 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   <title>{title}</title>
   <meta name="description" content={description} />
   <link rel="canonical" href={canonical} />
-  <meta property="og:url" content={canonical} />
-  <meta property="og:type" content="website" />
   <meta property="og:site_name" content="Devika Exim" />
   <meta property="og:title" content={title} />
   <meta property="og:description" content={description} />
   <meta property="og:url" content={canonical} />
   <meta property="og:type" content="website" />
   <meta property="og:image" content="https://devikaexim.in/assets/images/og-image.png" />
-  <link rel="alternate" hreflang="en" href="https://devikaexim.in/" />
-  <link rel="alternate" hreflang="hi" href="https://devikaexim.in/" />
-  <link rel="alternate" hreflang="te" href="https://devikaexim.in/" />
-  <link rel="alternate" hreflang="en-IN" href="https://devikaexim.in/" />
-  <link rel="alternate" hreflang="x-default" href="https://devikaexim.in/" />
+  {canonical.endsWith('/admin-parser.html') && <meta name="robots" content="noindex,nofollow" />}
   <meta name="twitter:card" content="summary" />
   <meta name="twitter:title" content={title} />
   <meta name="twitter:description" content={description} />
@@ -49,49 +43,28 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   <link rel="stylesheet" href="/assets/css/styles.css" />
   <link rel="stylesheet" href="/assets/css/overrides.css" />
 
-  <script type="application/ld+json" is:inline>
-    {
-      "@context": "https://schema.org",
-      "@type": "WebSite",
-      "name": "Devika Exim",
-      "url": "https://devikaexim.in",
-      "potentialAction": {
-        "@type": "SearchAction",
-        "target": {
-          "@type": "EntryPoint",
-          "urlTemplate": "https://devikaexim.in/?s={search_term_string}"
-        },
-        "query-input": "required name=search_term_string"
+  <script type="application/ld+json" is:inline set:html={JSON.stringify({
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "Organization", "@id": "https://devikaexim.in/#organization",
+        name: "Devika Exim", url: "https://devikaexim.in/",
+        logo: "https://devikaexim.in/assets/images/logo-no-bg.png",
+        description: "Supplier of dried red chillies and chilli powder from Guntur, Andhra Pradesh, India.",
+        address: { "@type": "PostalAddress", addressLocality: "Guntur", addressRegion: "Andhra Pradesh", addressCountry: "IN" },
+        contactPoint: { "@type": "ContactPoint", telephone: "+918341339975", email: "info@devikaexim.in",
+          contactType: "sales", availableLanguage: ["English", "Hindi", "Telugu"] }
+      },
+      {
+        "@type": "WebSite", "@id": "https://devikaexim.in/#website", url: "https://devikaexim.in/",
+        name: "Devika Exim", publisher: { "@id": "https://devikaexim.in/#organization" }
+      },
+      {
+        "@type": "WebPage", url: canonical, name: title, description, inLanguage: "en",
+        isPartOf: { "@id": "https://devikaexim.in/#website" }
       }
-    }
-  </script>
-
-  <script type="application/ld+json" is:inline>
-    {
-      "@context": "https://schema.org",
-      "@type": "Organization",
-      "name": "Devika Exim",
-      "url": "https://devikaexim.in",
-      "logo": "https://devikaexim.in/assets/images/logo-no-bg.png",
-      "description": "Premium dried red chillies and chilli powder exporters from Guntur, Andhra Pradesh.",
-      "address": {
-        "@type": "PostalAddress",
-        "addressLocality": "Guntur",
-        "addressRegion": "Andhra Pradesh",
-        "addressCountry": "IN"
-      },
-      "contactPoint": {
-        "@type": "ContactPoint",
-        "telephone": "+91-8341339975",
-        "contactType": "sales",
-        "areaServed": "IN",
-        "availableLanguage": ["English", "Hindi", "Telugu"]
-      },
-      "sameAs": [
-        "https://wa.me/918341339975"
-      ]
-    }
-  </script>
+    ]
+  }).replaceAll('<', '\\u003c')} />
 
   <!-- Google Tag Manager -->
   <script is:inline>
@@ -177,6 +150,17 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
     <slot />
   </main>
 
+  {!canonical.endsWith('/admin-parser.html') && <nav class="buyer-links" aria-label="Buyer resources">
+    <a href="/guntur-chilli-price-today.html">Guntur chilli prices</a>
+    <a href="/prices.html">Price history</a>
+    <a href="/wholesale.html">Wholesale orders</a>
+    <a href="/exports.html">Export enquiries</a>
+    <a href="/contact.html">Contact Devika Exim</a>
+  </nav>}
+  <style>
+    .buyer-links {display:flex;flex-wrap:wrap;justify-content:center;gap:16px 32px;padding:32px 56px 64px;background:#281e19}
+    .buyer-links a {color:#fffdf8;font:600 15px/1.5 Arial;text-decoration:underline;text-underline-offset:5px}
+  </style>
   <script src="/assets/js/index.js" is:inline></script>
   <script is:inline>
     const toggle = document.getElementById('mobileToggle');

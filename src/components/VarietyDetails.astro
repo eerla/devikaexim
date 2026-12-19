@@ -1,4 +1,5 @@
 ---
+import { photoAttrs } from '../data/photo';
 import products from '../data/products.json';
 
 interface Props {
@@ -10,24 +11,38 @@ interface Props {
 const { variety, description, features = [], slug } = Astro.props;
 const product = products.find(item => item.slug === slug);
 const photo = product?.images[slug === 'byadgi' ? 1 : 0] ?? '/assets/images/home-img.jpg';
+const buyingNotes: Record<string, string> = {
+  teja: 'For a hot spice blend, specify the target heat in SHU and whether you need stems removed. Compare samples at the same dose in your recipe.',
+  '334-sannam': 'For a balanced blend, compare Sannam with Teja at the same grind size. Ask for the colour and pungency of the proposed lot.',
+  byadgi: 'If colour is your main requirement, include your target ASTA colour value. Check a ground sample in the finished dish or extract.',
+  '341': 'For whole pods, specify the length range and how much breakage you can accept. For grinding, prioritise moisture and heat.',
+  no5: 'State whether the pods will be sold whole or milled. Ask for a lot photo for appearance and a sample to assess aroma.',
+  armoor: 'Market reports may label this variety Armour. Confirm the grade and target heat before comparing it with another supplier’s quote.',
+  dd: 'Ask for Devanur Deluxe by its full name and confirm pod thickness, stem preference and allowable broken pieces for the intended use.',
+  'chilli-powder': 'Specify the grind size, heat level and colour you need. Compare samples in the same recipe and ask which chilli varieties were milled.',
+  turmeric: 'Confirm whether you need whole or ground turmeric. Include your curcumin target and ask which lot tests are available.',
+  'coriander-seeds': 'For whole seed packs, specify the acceptable share of split seeds and foreign matter. For milling, assess aroma after crushing.',
+  'chilli-flakes': 'Share your preferred flake size and seed proportion. A photo of your current flakes can help us match texture and appearance.'
+};
 const name = variety.replace(/ Dried Red Chilli$/i, '');
 ---
 
 <div class="dx-split">
   <div>
     <a class="dx-label" href="/products.html">← All products</a>
-    <h1>{name}{product && <em> chilli</em>}</h1>
+    <h1>{name}{variety.endsWith("Dried Red Chilli") && <em> chilli</em>}</h1>
     <p>{description}</p>
     <div class="dx-actions">
       <a class="dx-button" href="/#enquire-form">Request a quote →</a>
-      <a href="/prices.html">Market prices ↗</a>
+      <a href="/guntur-chilli-price-today.html">Chilli market prices ↗</a>
     </div>
   </div>
-  <img class="dx-photo" src={photo} alt={variety} />
+  <img class="dx-photo" src={photo} {...(product ? photoAttrs(photo, true) : {})} alt={variety} />
 </div>
 {features.length > 0 && (
   <div class="dx-specs">
-    <h2>Specifications</h2>
+    <h2>Typical specifications</h2>
+    <p>These figures describe the product range. Confirm the actual lot against your requirements before ordering.</p>
     <dl>
       {features.map(({ feature, value }) => (
         <div><dt>{feature}</dt><dd>{value}</dd></div>
@@ -35,13 +50,27 @@ const name = variety.replace(/ Dried Red Chilli$/i, '');
     </dl>
   </div>
 )}
+{slug && (
+  <section class="buyer-faq">
+    <h2>Buying {name}</h2>
+    <p>{buyingNotes[slug]}</p>
+    <details class="dx-record">
+      <summary>What is the minimum order for {name}?</summary>
+      <p>Minimum quantities depend on the available lot and packing. Send your target weight, pack size and delivery location for a <a href="/wholesale.html">wholesale quote</a>.</p>
+    </details>
+    <details class="dx-record">
+      <summary>Can I check a sample before placing an export order?</summary>
+      <p>Ask about sample availability and courier costs for your destination. Share the tests and documents your importer requires with your <a href="/exports.html">export enquiry</a>.</p>
+    </details>
+  </section>
+)}
 <div class="dx-band">
   <div>
     <h2>Wholesale and export orders</h2>
     <p>Ask about available grades, packaging, certification and shipping to your destination.</p>
   </div>
   <div class="dx-actions">
-    <a href="https://wa.me/918341339975" target="_blank" rel="noreferrer">Enquire on WhatsApp ↗</a>
+    <a href={"https://wa.me/918341339975?text=" + encodeURIComponent("Please quote for " + variety + ". Quantity and destination: ")} target="_blank" rel="noreferrer">Enquire on WhatsApp ↗</a>
     <a href="/products.html">View all varieties →</a>
   </div>
 </div>
