@@ -162,6 +162,16 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
     .buyer-links a {color:#fffdf8;font:600 15px/1.5 Arial;text-decoration:underline;text-underline-offset:5px}
   </style>
   <script src="/assets/js/index.js" is:inline></script>
+  <script>
+    import { trackContact } from '../scripts/conversions';
+
+    document.addEventListener('click', event => {
+      const link = event.target instanceof Element ? event.target.closest('a') : null;
+      if (link?.origin === 'https://wa.me' && link.pathname === '/918341339975') {
+        trackContact('whatsapp');
+      }
+    }, { capture: true });
+  </script>
   <script is:inline>
     const toggle = document.getElementById('mobileToggle');
     const menu = document.getElementById('mainNav');

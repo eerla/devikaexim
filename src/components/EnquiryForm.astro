@@ -283,6 +283,7 @@ const {
 </style>
 
 <script>
+  import { trackContact } from '../scripts/conversions';
   import { getCountryCallingCode, parsePhoneNumberFromString, type CountryCode } from 'libphonenumber-js/min';
   document.addEventListener('DOMContentLoaded', () => {
     const form = document.querySelector<HTMLFormElement>('#enquiry-form')!;
@@ -351,7 +352,8 @@ const {
 
         const result = await response.json();
 
-        if (response.ok) {
+        if (response.ok && result.status === 'success') {
+          trackContact('form');
           showMessage(result.message || 'Enquiry submitted successfully!', 'success');
           form.reset();
           updatePrefix();
