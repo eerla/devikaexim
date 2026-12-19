@@ -49,6 +49,9 @@ class TelegramReportsTest(unittest.TestCase):
         self.text = self.enterContext(patch.object(main, "extract_text_report"))
         self.image = self.enterContext(patch.object(main, "extract_image_report"))
         self.publish = self.enterContext(patch.object(main, "publish_report"))
+        self.plan = self.enterContext(patch.object(main, "inspect_report", return_value={
+            "action": "publish", "version": "v1",
+        }))
         self.report = {"report_date": "17.12.2024", "prices": [
             {"category": "AC", "variety": "TEJA", "min": 12000, "max": 14000}]}
         self.image.return_value = self.text.return_value = self.report
@@ -92,7 +95,24 @@ class TelegramReportsTest(unittest.TestCase):
         self.publish.assert_not_called()
         self.send(button=button)
         self.send(button=button)
-        self.publish.assert_called_once_with(tg.Report.model_validate(self.report).model_dump())
+        self.publish.assert_called_once_with(tg.Report.model_validate(self.report).model_dump(), expected="v1")
+
+    def test_duplicate_has_no_publish_button(self):
+        self.plan.return_value = {"action": "duplicate"}
+        self.send(text="same report")
+        self.assertNotIn("reply_markup", self.call.call_args.kwargs)
+        self.publish.assert_not_called()
+
+    def test_replacement_must_be_explicit(self):
+        self.plan.return_value = dict(action="replace", version="v2", previous_count=5, new_count=1)
+        button = self.draft()
+        self.assertTrue(button.startswith("replace:"))
+        self.send(button=button.replace("replace:", "publish:"))
+        self.publish.assert_not_called()
+        self.send(button=button)
+        self.send(button=button)
+        self.publish.assert_called_once()
+        self.assertEqual(self.publish.call_args.kwargs["expected"], "v2")
 
     def test_skip_messages_before_activation(self):
         with patch.dict(os.environ, TELEGRAM_ACTIVE_FROM="200"):

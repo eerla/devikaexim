@@ -58,7 +58,7 @@ def preview(raw):
         if report.matched_prices != len(report.prices):
             raise ValueError("Price count mismatch")
         lines.append(f"Two readings matched · {report.matched_prices} price rows")
-    lines.append("Check date, units and prices. Publish appends rows to the website data. Expires in 30 minutes.")
+    lines.append("Check date, units and prices. Expires in 30 minutes.")
     text = "\n".join(lines)
     if len(text.encode("utf-16-le")) > 8000 or any(
         ord(c) < 32 and c != "\n" or c in "\u202e\u202d" for c in text
@@ -132,7 +132,7 @@ class Bot:
         return base64.b64encode(data).decode("ascii"), name
 
 
-def receive(message, bot, drafts, parse_text, parse_image):
+def receive(message, bot, drafts, parse_text, parse_image, inspect_report):
     text = message.get("text", "").strip()
     photo = (message.get("photo") or [message.get("document")])[-1]
     if message.get("media_group_id"):
@@ -153,11 +153,23 @@ def receive(message, bot, drafts, parse_text, parse_image):
             return bot.send("Could not verify all image rows. Retry or send a clearer image. Nothing published.",
                             reply_markup={"inline_keyboard": [[{"text": "Re-parse", "callback_data": "retry:" + key}]]})
         return bot.send("Could not verify this report. Check the date, prices and image quality or use the admin parser. Nothing published.")
-    if not drafts.create(key, {"report": report, "file_id": photo["file_id"] if photo else None, "demo": demo, "expires": time.time() + 1800}):
+    try:
+        plan = {"action": "demo"} if demo else inspect_report(report)
+    except Exception as exc:
+        print("Report comparison failed:", type(exc).__name__)
+        return bot.send("Could not verify this report against existing prices. Check grades and retry. Nothing published.")
+    action = plan["action"]
+    if action == "duplicate":
+        return bot.send(body + "\nAlready published. No changes made.")
+    if not drafts.create(key, {"report": report, "plan": plan, "file_id": photo["file_id"] if photo else None, "demo": demo, "expires": time.time() + 1800}):
         raise RuntimeError("Draft conflict")
     buttons = [{"text": "Discard", "callback_data": "discard:" + key}]
     if demo:
         body = "TEST ONLY · Publishing disabled\n" + body.split("Check date, units")[0]
+    elif action == "replace":
+        body += (f"\nReplace this date’s report? {plan['previous_count']} existing price rows → "
+                 f"{plan['new_count']} proposed. Omitted prices will be removed.")
+        buttons.insert(0, {"text": "Replace report", "callback_data": "replace:" + key})
     else:
         buttons.insert(0, {"text": "✅ Publish", "callback_data": "publish:" + key})
     if photo:
@@ -165,8 +177,8 @@ def receive(message, bot, drafts, parse_text, parse_image):
     bot.send(body, reply_markup={"inline_keyboard": [buttons]})
 
 
-def decide(callback, bot, drafts, publish, parse_image):
-    match = re.fullmatch(r"(publish|discard|retry):([0-9a-f]{24})", callback.get("data", ""))
+def decide(callback, bot, drafts, publish, parse_image, inspect_report):
+    match = re.fullmatch(r"(publish|replace|discard|retry):([0-9a-f]{24})", callback.get("data", ""))
     if not match:
         return
     action, key = match.groups()
@@ -179,18 +191,28 @@ def decide(callback, bot, drafts, publish, parse_image):
         return bot.send("Draft unavailable or expired. Forward the report again.")
     if action == "retry" and not draft.get("file_id"):
         return
-    if action == "publish" and (draft.get("demo") or not draft.get("report")):
-        return bot.send("Test reports cannot be published.")
+    plan = draft.get("plan", {})
+    if action in ("publish", "replace") and (
+            draft.get("demo") or not draft.get("report") or action != plan.get("action")
+            or not plan.get("version")):
+        return bot.send("No valid approval for this action. Send a fresh report.")
     if not drafts.create(key + ".decision", {"action": action}):
         return bot.send("Already handled or in progress. No additional action taken.")
     if action == "retry":
-        return receive({"document": {"file_id": draft["file_id"]}}, bot, drafts, None, parse_image)
+        return receive({"document": {"file_id": draft["file_id"]}}, bot, drafts, None, parse_image, inspect_report)
     if action == "discard":
         result = "Discarded. No prices published."
     else:
         try:
-            saved = publish(draft["report"])
-            result = f"Published {saved['prices_count']} prices for {saved['report_date']}."
+            saved = publish(draft["report"], expected=plan["version"])
+            if saved.get("action") == "duplicate":
+                result = "Already published. No changes made."
+            else:
+                verb = "Replaced report with" if action == "replace" else "Published"
+                result = f"{verb} {saved['prices_count']} prices for {saved['report_date']}."
+        except HTTPException as exc:
+            result = ("Report changed or another publication is in progress. Review a fresh preview."
+                      if exc.status_code == 409 else "Could not confirm publication. Check the live report before retrying.")
         except Exception as exc:
             print("Telegram publish outcome uncertain:", type(exc).__name__)
             result = "Could not confirm publication. Check BigQuery before retrying. Some rows may have been written."
@@ -202,7 +224,7 @@ def decide(callback, bot, drafts, publish, parse_image):
     bot.send(result)
 
 
-def handle(secret, update, parse_text, parse_image, publish):
+def handle(secret, update, parse_text, parse_image, publish, inspect_report):
     expected = os.getenv("TELEGRAM_WEBHOOK_SECRET", "").strip()
     token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
     database = os.getenv("TELEGRAM_FIRESTORE_DATABASE", "").strip()
@@ -227,9 +249,9 @@ def handle(secret, update, parse_text, parse_image, publish):
         drafts = Drafts(database, owner)
         drafts.cleanup()
         if callback:
-            decide(callback, bot, drafts, publish, parse_image)
+            decide(callback, bot, drafts, publish, parse_image, inspect_report)
         elif drafts.create("update-" + str(update["update_id"]), {"received": time.time()}):
-            receive(message, bot, drafts, parse_text, parse_image)
+            receive(message, bot, drafts, parse_text, parse_image, inspect_report)
     except Exception as exc:
         # HTTP errors may include bot credentials. Never print URLs or bodies.
         print("Telegram webhook failed:", type(exc).__name__)

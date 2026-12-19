@@ -117,3 +117,17 @@ a separate draft even if the contents match. If the result is uncertain, inspect
 both price tables before resubmitting. A crash after claiming an update can
 require a fresh forward. Processing runs during the webhook request. To disable
 incoming reports, remove the webhook and unset the admin IDs.
+
+## Daily report corrections
+
+Both report submission routes and the private bot use the same BigQuery
+transaction. Repeating the same prices, notes, arrivals, status and summary
+returns a duplicate result without writing. A changed report requires approval
+of the version shown. The JSON API returns HTTP 409 with a replacement plan.
+After explicit approval, resubmit the report with the plan's `version` as
+`replace_version`. Refresh a stale preview instead of retrying blindly.
+
+Replacement applies to a complete Guntur report for one market date. It
+replaces that day's market rows and associated historical keys. History
+outside those keys is preserved. Image verification uses two readings and
+at most one extra reading on disagreement. Manual Re-parse starts a new check.

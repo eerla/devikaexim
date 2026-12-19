@@ -78,15 +78,46 @@ def reconcile(first, second):
                 market_status=status.group().lower() if status else "", matched_prices=len(prices))
 
 
+def verified_readings(client, url):
+    def read(task):
+        try:
+            data = transcribe(client, url, task)
+            normalize(data)
+            return data
+        except (KeyError, ValueError, TypeError, AttributeError):
+            return None
+
+    def match(a, b):
+        if a and b:
+            try:
+                return reconcile(a, b)
+            except IncompleteReport:
+                pass
+        return None
+
+    with ThreadPoolExecutor(2) as pool:
+        first, second = pool.map(read, [
+            "Read top to bottom in each column, left to right, then footer.",
+            "Audit by locating the price numbers first, tracing each back to its label. "
+            "Start with the footer, then the rightmost column and work left.",
+        ])
+    report = match(first, second)
+    if report:
+        return report
+    # One additional reading, with no recursive retries or row-by-row mixing.
+    print("Image verification incomplete. Running one additional reading.")
+    third = read("Recount each block. Follow every label across its own row. "
+                 "Double-check grade qualifiers, single prices and the bottom panel.")
+    report = match(first, third) or match(second, third)
+    if not report:
+        raise IncompleteReport("No two full readings agree after one retry.")
+    return report
+
+
 def extract(key, image, filename):
     from openai import OpenAI
     mime = "image/png" if image.startswith("iVBOR") else (
         "image/webp" if image.startswith("UklGR") else "image/jpeg")
     url = f"data:{mime};base64,{image}"
-    with OpenAI(api_key=key, timeout=75, max_retries=0) as client, ThreadPoolExecutor(2) as pool:
-        readings = list(pool.map(lambda task: transcribe(client, url, task), [
-            "Read top to bottom in each column, left to right, then footer.",
-            "Audit by locating the price numbers first, tracing each back to its label. "
-            "Start with the footer, then the rightmost column and work left.",
-        ]))
-    return reconcile(*readings)
+    with OpenAI(api_key=key, timeout=75, max_retries=0) as client:
+        return verified_readings(client, url)

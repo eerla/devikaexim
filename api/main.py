@@ -272,8 +272,19 @@ def ensure_table(client: bigquery.Client):
         print(f"Created table {TABLE_ID}")
 
 
-def write_report(client: bigquery.Client, report: Dict[str, Any]) -> int:
-    ensure_table(client)
+def price_rows(report):
+    if report.get('market') != 'Guntur' or report.get('state') != 'Andhra Pradesh':
+        raise HTTPException(422, "Only Guntur reports are supported.")
+    seen = set()
+    for price in report.get('prices', []):
+        label = (price.get("variety") or "").strip()
+        key = (price.get("category"), label.casefold())
+        if not label or key in seen or key[0] not in ("AC", "NON AC", "NEW"):
+            raise HTTPException(422, "Check duplicate varieties, missing grades and categories.")
+        seen.add(key)
+        low, high = price.get("min"), price.get("max")
+        if type(low) is not int or type(high) is not int or not 0 < low <= high:
+            raise HTTPException(422, "Check the price range.")
     rows_to_insert = []
     now = datetime.utcnow().isoformat()
     arrivals_str = str(report.get('arrivals', {}))
@@ -335,17 +346,7 @@ def write_report(client: bigquery.Client, report: Dict[str, Any]) -> int:
             'ingested_at': now,
         })
 
-    table_ref = f"{PROJECT_ID}.{DATASET_ID}.{TABLE_ID}"
-    errors = client.insert_rows_json(table_ref, rows_to_insert)
-    if errors:
-        raise Exception(f"BigQuery insert errors: {errors}")
-
-    historical_count = write_historical_report(client, report)
-
-    return {
-        'chilli_prices_count': len(rows_to_insert),
-        'historical_count': historical_count,
-    }
+    return rows_to_insert
 
 
 def ensure_historical_table(client: bigquery.Client):
@@ -366,22 +367,9 @@ def ensure_historical_table(client: bigquery.Client):
         print("Created table historical_prices")
 
 
-def write_historical_report(client: bigquery.Client, report: Dict[str, Any]) -> int:
-    ensure_historical_table(client)
+def history_rows(report, *, legacy=False):
     rows_to_insert = []
-
-    date_str = report.get('report_date', '')
-    iso_date = None
-    if date_str:
-        for fmt in ('%d.%m.%Y', '%m.%d.%Y', '%Y-%m-%d'):
-            try:
-                iso_date = datetime.strptime(date_str, fmt).strftime('%Y-%m-%d')
-                break
-            except ValueError:
-                continue
-
-    if not iso_date:
-        return 0
+    iso_date = normalize_report_date(report["report_date"])
 
     for price in report.get('prices', []):
         variety_raw = price.get('variety', '').strip()
@@ -392,10 +380,12 @@ def write_historical_report(client: bigquery.Client, report: Dict[str, Any]) -> 
             grade = 'Medium Best'
         elif 'medium' in note:
             grade = 'Medium'
+        elif not legacy and 'general market' in note:
+            grade = 'General Market'
         elif 'deluxe' in note:
             grade = 'Deluxe'
 
-        if report.get('matched_prices'):
+        if not legacy or report.get('matched_prices'):
             # Keep distinct cultivars separate from legacy synonym mappings.
             base = variety_raw
             for suffix in ('GENERAL MARKET', 'DELUXE', 'TALU'):
@@ -420,13 +410,43 @@ def write_historical_report(client: bigquery.Client, report: Dict[str, Any]) -> 
             'max_price': price.get('max'),
         })
 
-    if rows_to_insert:
-        table_ref = f"{PROJECT_ID}.{DATASET_ID}.historical_prices"
-        errors = client.insert_rows_json(table_ref, rows_to_insert)
-        if errors:
-            raise Exception(f"BigQuery historical insert errors: {errors}")
+    return rows_to_insert
 
-    return len(rows_to_insert)
+
+def previous_history_keys(entries, past):
+    if not entries:
+        return set()
+    latest = [r for r in entries if r['ingested_at'] == entries[0]['ingested_at'] and r['variety']]
+    previous = {
+        "report_date": entries[0]["report_date"],
+        "matched_prices": any(r["summary_text"] == "verified-image-v1" for r in latest),
+        "prices": [dict(variety=r["variety"], category=r["category"], note=r["note"],
+                        min=r["min_price"], max=r["max_price"]) for r in latest],
+    }
+    # Text reports previously shared several aliases. Match stored figures
+    # before removing any earlier historical keys.
+    old = history_rows(previous, legacy=True) + history_rows(previous)
+    existing = {(r['variety'], r['grade'], r['min_price'], r['max_price']) for r in past}
+    return {(r['variety'], r['grade']) for r in old
+            if (r['variety'], r['grade'], r['min_price'], r['max_price']) in existing}
+
+
+def write_report(client, report, *, preview=False, expected=None):
+    try:
+        day = datetime.strptime(normalize_report_date(report["report_date"]), "%Y-%m-%d").date()
+    except (KeyError, ValueError, TypeError):
+        raise HTTPException(422, "Invalid report date.") from None
+    tables = (f"{PROJECT_ID}.{DATASET_ID}.{TABLE_ID}", f"{PROJECT_ID}.{DATASET_ID}.historical_prices")
+    prices = price_rows(report)
+    if not preview:
+        ensure_table(client)
+        ensure_historical_table(client)
+    return report_store.save(client, tables, day, prices, history_rows(report),
+                             previous_history_keys, preview=preview, expected=expected)
+
+
+def inspect_report(report):
+    return write_report(get_bq_client(), report, preview=True)
 
 
 def normalize_report_date(date_str: str) -> str:
@@ -594,6 +614,7 @@ class ParsedReport(BaseModel):
 
 class ReportRequest(BaseModel):
     raw_text: str
+    replace_version: Optional[str] = None
 
 
 @app.get("/health")
@@ -677,16 +698,7 @@ def ingest_report(request: ReportRequest):
         report = parse_market_report(request.raw_text)
         if not report['report_date']:
             raise HTTPException(status_code=400, detail="Could not parse report date")
-        client = get_bq_client()
-        result = write_report(client, report)
-        return {
-            "status": "ok",
-            "report_date": report['report_date'],
-            "prices_count": len(report['prices']),
-            "summary_count": len(report['summary']),
-            "rows_written": result['chilli_prices_count'],
-            "historical_rows_written": result['historical_count'],
-        }
+        return publish_report(report, expected=request.replace_version)
     except HTTPException:
         raise
     except Exception as e:
@@ -905,22 +917,23 @@ def get_latest_prices():
 
 @app.post("/api/reports/json", dependencies=[Depends(require_admin)])
 def ingest_parsed_report(report: Dict[str, Any]):
-    return publish_report(report)
+    return publish_report(report, expected=report.pop("replace_version", None))
 
 
-def publish_report(report: Dict[str, Any]):
+def publish_report(report: Dict[str, Any], *, expected=None):
     if not report.get('report_date', '').strip():
         raise HTTPException(status_code=400, detail="report_date is required")
 
     try:
         client = get_bq_client()
-        result = write_report(client, report)
+        result = write_report(client, report, expected=expected)
         cache_clear_prefix("latest:")
         cache_clear_prefix("trends:")
         cache_clear_prefix("history:")
         cache_clear_prefix("varieties:")
         return {
             "status": "ok",
+            "action": result.get("action", "publish"),
             "report_date": report['report_date'],
             "prices_count": len(report.get('prices', [])),
             "summary_count": len(report.get('summary', [])),
@@ -938,16 +951,16 @@ def publish_report(report: Dict[str, Any]):
 # ─── Telegram report approval ──────────────────────────────────────────────────
 
 if __package__:
-    from . import telegram_reports, report_image
+    from . import telegram_reports, report_image, report_store
 else:
-    import telegram_reports, report_image
+    import telegram_reports, report_image, report_store
 
 
 @app.post("/api/telegram/webhook", include_in_schema=False)
 def telegram_webhook(request: Request, update: dict):
     return telegram_reports.handle(
         request.headers.get("X-Telegram-Bot-Api-Secret-Token", ""),
-        update, extract_text_report, extract_image_report, publish_report,
+        update, extract_text_report, extract_image_report, publish_report, inspect_report,
     )
 
 

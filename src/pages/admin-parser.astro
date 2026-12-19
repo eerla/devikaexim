@@ -246,13 +246,35 @@ import BaseLayout from '../layouts/BaseLayout.astro';
       publishBtn.textContent = 'Publishing...';
 
       reportRequest('/api/reports/json', currentJson)
-      .then(function(r) { return r.json(); })
+      .then(async function(r) {
+        const data = await r.json();
+        if (publishing !== revision || r.status !== 409 || data.detail?.action !== 'replace') return data;
+        const plan = data.detail;
+        const proposal = JSON.parse(currentJson);
+        const replace = window.confirm(
+          'Replace the report for ' + proposal.report_date + '?\n' +
+          plan.previous_count + ' existing price rows → ' + plan.new_count +
+          ' proposed. Omitted prices will be removed. Other dates stay unchanged.'
+        );
+        if (!replace) return {status: 'cancelled'};
+        const response = await reportRequest('/api/reports/json',
+          JSON.stringify({...proposal, replace_version: plan.version}));
+        if (response.status === 409) throw new Error('The report changed. Review the latest data and try again.');
+        return response.json();
+      })
       .then(function(data) {
         if (publishing !== revision) return;
+        if (data.status === 'cancelled') {
+          publishBtn.disabled = false;
+          publishBtn.textContent = 'Publish to Website';
+          return;
+        }
         if (data.status === 'ok') {
-          var msg = 'Published! ' + data.prices_count + ' prices saved for ' + data.report_date + '.';
+          var msg = data.action === 'duplicate' ? 'Already published. No changes made.' :
+            (data.action === 'replace' ? 'Report replaced. ' : 'Published! ') +
+            data.prices_count + ' prices saved for ' + data.report_date + '.';
           if (data.historical_rows_written) {
-            msg += ' ' + data.historical_rows_written + ' rows added to historical prices.';
+            msg += ' ' + data.historical_rows_written + ' historical prices saved.';
           }
           successBox.textContent = msg;
           successBox.style.display = 'block';
