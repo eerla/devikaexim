@@ -29,6 +29,13 @@ class TelegramTest(unittest.TestCase):
         self.assertEqual(response.json()["status"], "success")
         return response.json()["enquiry_id"]
 
+    def test_secret_manager_line_endings(self):
+        with patch.dict(os.environ, TELEGRAM_BOT_TOKEN=" test\r\n", TELEGRAM_CHAT_ID="-123\n"):
+            self.submit()
+        self.post.assert_awaited_once()
+        self.assertEqual(self.post.await_args.args[0], "https://api.telegram.org/bottest/sendMessage")
+        self.assertEqual(self.post.await_args.kwargs["json"]["chat_id"], "-123")
+
     def test_optional_fields(self):
         for fields in ({}, {"message": None}, {"message": ""}, {"message": "   "}):
             self.post.reset_mock()

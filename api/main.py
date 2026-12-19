@@ -990,8 +990,8 @@ def ensure_enquiries_table(client: bigquery.Client):
 
 async def send_telegram_notification(enquiry: dict) -> bool:
     """Send Telegram notification for new enquiry."""
-    bot_token = os.getenv("TELEGRAM_BOT_TOKEN")
-    chat_id = os.getenv("TELEGRAM_CHAT_ID")
+    bot_token = os.getenv("TELEGRAM_BOT_TOKEN", "").strip()
+    chat_id = os.getenv("TELEGRAM_CHAT_ID", "").strip()
 
     if not bot_token or not chat_id:
         print("Telegram credentials not configured, skipping notification")
