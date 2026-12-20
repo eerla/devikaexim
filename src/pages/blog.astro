@@ -1,4 +1,5 @@
 ---
+import blogs from '../data/blogs';
 import '../styles/interior.css';
 import BaseLayout from '../layouts/BaseLayout.astro';
 ---
@@ -74,5 +75,20 @@ import BaseLayout from '../layouts/BaseLayout.astro';
   <div class="dx-label">Insights · Devika Exim</div>
   <h1>Chilli <em>field notes</em></h1>
   <p>Practical guides to buying, storing and cooking with Guntur chillies.</p>
-  <div class="blog-grid" id="blog-sections"></div>
+  <div class="blog-grid" id="blog-sections">
+    {blogs.map((blog, index) => (
+      <div class="blog-card" data-blog-id={index + 1}>
+        <div class="blog-card-header">
+          <div class="blog-icon">{blog.icon}</div>
+          <h2>{blog.title}</h2>
+        </div>
+        <div class="blog-card-body">
+          <p set:html={blog.description} />
+          <div class="blog-tags">
+            {blog.tags.map(tag => <span class:list={['blog-tag', { highlight: ['Household', 'Recipes'].includes(tag) }]}>{tag}</span>)}
+          </div>
+        </div>
+      </div>
+    ))}
+  </div>
 </BaseLayout>

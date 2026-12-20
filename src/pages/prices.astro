@@ -75,9 +75,9 @@ const matches = report?.prices.flatMap((price, index) => {
     .recent th, .recent td {padding:12px; border-bottom:1px solid #e6ded2}
     .recent thead {background:#f5eee4}
   </style>
-  <script type="text/javascript" src="https://www.gstatic.com/charts/loader.js"></script>
+  <script is:inline defer src="https://www.gstatic.com/charts/loader.js"></script>
   <script is:inline>
-    (function() {
+    document.addEventListener('DOMContentLoaded', function() {
       var API_URL = window.API_URL || '';
       if (!API_URL) {
         document.getElementById('chart_div').innerHTML = '<p style="text-align:center; padding: 40px; color: #6b7280;">API not configured</p>';
@@ -273,7 +273,7 @@ const matches = report?.prices.flatMap((price, index) => {
           chartObserver.observe(chartDiv);
         }
       }
-    })();
+    }, { once: true });
   </script>
 
 </BaseLayout>

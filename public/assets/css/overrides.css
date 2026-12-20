@@ -951,56 +951,6 @@ section,
 }
 
 /* ========================================
-   Badges
-   ======================================== */
-
-.whychooseus {
-  font-size: 1.75rem;
-  font-weight: 700;
-  color: #D21818;
-  text-align: center;
-  margin: 10px;
-  padding: 16px 24px;
-  letter-spacing: 1px;
-  text-transform: uppercase;
-  border-radius: 12px;
-  width: fit-content;
-  margin-left: auto;
-  margin-right: auto;
-  box-shadow: 0 1px 3px rgba(0, 0, 0, 0.06);
-  margin-bottom: 24px;
-}
-
-.badges-container {
-  scrollbar-width: thin;
-  display: flex;
-  overflow-x: auto;
-  padding: 10px;
-  gap: 20px;
-  scroll-snap-type: x mandatory;
-  max-width: 100%;
-}
-
-.badges-container::-webkit-scrollbar {
-  height: 8px;
-}
-
-.badges-container::-webkit-scrollbar-thumb {
-  background: #d1d5db;
-  border-radius: 4px;
-}
-
-.badges-container::-webkit-scrollbar-thumb:hover {
-  background: #9ca3af;
-}
-
-.badge-row {
-  display: flex;
-  flex-wrap: nowrap;
-  gap: 20px;
-}
-
-/* ========================================
    Blog Page
    ======================================== */
 
@@ -1488,30 +1438,29 @@ section,
   }
 }
 
-  .market-header h2 {
-    font-size: 1.25rem;
-    word-break: break-word;
-  }
+.market-header h2 {
+  font-size: 1.25rem;
+  word-break: break-word;
+}
 
-  .report-date {
-    align-self: flex-start;
-  }
+.report-date {
+  align-self: flex-start;
+}
 
-  .arrivals-grid {
-    grid-template-columns: 1fr;
-  }
+.arrivals-grid {
+  grid-template-columns: 1fr;
+}
 
-  .market-prices-table {
-    font-size: 0.85rem;
-  }
+.market-prices-table {
+  font-size: 0.85rem;
+}
 
-  .prices-table-wrapper {
-    overflow-x: auto;
-  }
+.prices-table-wrapper {
+  overflow-x: auto;
+}
 
-  .market-section {
-    padding: 0 16px 32px;
-  }
+.market-section {
+  padding: 0 16px 32px;
 }
 
 /* ========================================

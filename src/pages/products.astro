@@ -45,7 +45,7 @@ const listings: Record<string, [string, string, number, string]> = {
         const [first, second] = product.slug === 'byadgi' ? [...product.images].reverse() : product.images;
         return (
           <article data-category={category}>
-            <img src={first} alt={name} {...photoAttrs(first)} loading={index === 0 ? 'eager' : 'lazy'} />
+            <img src={first} alt={name} {...photoAttrs(first, false, index === 0 ? 'high' : index < 3 ? 'auto' : 'low')} />
             <h2><a style="color:inherit;font:inherit;padding:0" href={`/${product.slug}.html`}>{name}</a></h2>
             <p>{summary}</p>
             <details>
@@ -54,7 +54,7 @@ const listings: Record<string, [string, string, number, string]> = {
               </summary>
               <a href="#enquire-form" data-variety={variety} data-product={name}>Enquire now →</a>
               <p>{product.description}</p>
-              <img src={second} {...photoAttrs(second)} alt={`Another view of ${name}`} />
+              <img src={second} {...photoAttrs(second, false, 'auto')} alt={`Another view of ${name}`} />
               <dl>
                 {product.features.map(({feature, value}) => (
                   <div><dt>{feature}</dt> <dd>{value}</dd></div>

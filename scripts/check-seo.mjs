@@ -23,6 +23,13 @@ for (const file of files) {
     node.childNodes?.forEach(walk);
   }
   walk(parse(read(file)));
+  if (file === 'products.html') {
+    const photos = nodes.filter(n => n.tag === 'img' && n.srcset?.includes('/photos/card-'));
+    assert(photos.length > 0, 'Catalogue thumbnails missing');
+    assert.equal(photos[0].loading, 'eager');
+    assert.equal(photos[0].fetchpriority, 'high');
+    assert(photos.slice(1).every(n => n.loading === 'lazy'), 'Only the first catalogue photo should load eagerly');
+  }
   const anchors = nodes.filter(n => n.id).map(n => n.id);
   ids.set(path, new Set(anchors));
   assert.equal(anchors.length, ids.get(path).size, file + ' duplicate ID');

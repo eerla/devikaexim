@@ -154,6 +154,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
 
     <p class="custom-order-info">Ask about custom orders and retail packaging in 5 kg, 10 kg and 25 kg jute or PP bags.</p>
 
+    <script is:inline defer src="/assets/js/slider.js"></script>
     <section class="product-slider" aria-label="Featured products">
       <div class="slider-container">
         <!-- Slide 1 -->
@@ -216,15 +217,26 @@ import EnquiryForm from '../components/EnquiryForm.astro';
       </div>
     </section>
 
-    <!-- why-choose-us -->
-    <div class="whychooseus-container">
-      <p class="whychooseus">Why Choose Us?</p>
-
-      <!-- Badges Section -->
-      <div class="badges-container" id="badgesContainer">
-      </div>
-
-    </div>
+    <section class="dx-reasons" aria-labelledby="reasons-title">
+      <h2 id="reasons-title">Why choose us?</h2>
+      <ul>
+        {[
+          ['Quality selection', 'We select lots for colour, heat and grade.', 'M12 3 3 6v6q0 6 9 10 9-4 9-10V6Z M8 12l3 3 5-6'],
+          ['Direct sourcing', 'We buy from farmers at Guntur Mirchi Yard.', 'M5 18C1 6 14 5 21 3c0 11-4 19-16 15Zm-2 3 12-12'],
+          ['Wholesale pricing', 'Request a quote for your grade and quantity.', 'M5 4h14M5 9h14M6 4h3a5 5 0 0 1 0 10H6l8 8'],
+          ['Market updates', 'Compare Guntur prices by variety and date.', 'M3 3v18h18M6 15l5-6 4 3 6-8M16 4h5v5'],
+          ['Flexible quantities', 'Order for retail or bulk supply.', 'M12 2 2 7v10l10 5 10-5V7ZM2 7l10 5 10-5M12 12v10M7 4.5l10 5V14'],
+          ['Trading experience', 'Our team works with Parvathi Chillies in Guntur.', 'M8 13a5 5 0 1 0 0-10 5 5 0 0 0 0 10ZM1 21a7 7 0 0 1 14 0M16 4a4 4 0 0 1 0 8M17 15q5 0 6 6']
+        ].map(([title, description, path]) => (
+          <li>
+            <svg aria-hidden="true" width="26" height="26" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round">
+              <path d={path} />
+            </svg>
+            <div><h3>{title}</h3><p>{description}</p></div>
+          </li>
+        ))}
+      </ul>
+    </section>
 
     <!-- Connect & Enquire Section -->
     <section id="enquire-form" class="connect-enquire-section" style="padding: 60px 20px; background: #fafafa;">
@@ -234,7 +246,7 @@ import EnquiryForm from '../components/EnquiryForm.astro';
           <!-- Left: Instagram -->
           <div class="insta-content" style="text-align: center;">
             <a href="https://www.instagram.com/guntur_red_chillies" target="_blank" rel="noreferrer" title="Follow us" class="h-insta-btn">
-              <img src="/assets/images/insta-logo.png" alt="Instagram" width="180" height="180" style="margin-bottom: 20px;" />
+              <img loading="lazy" decoding="async" src="/assets/images/insta-logo.png" alt="Instagram" width="180" height="180" style="margin-bottom: 20px;" />
             </a>
             <h3 style="color: #c0392b; font-size: 1.5rem; margin-bottom: 16px;">Follow us on Instagram</h3>
             <p style="color: #555; line-height: 1.7; font-size: 1rem; max-width: 400px; margin: 0 auto;">
@@ -733,4 +745,33 @@ body:has(#devika) :is(.whatsapp-button, .ordernow-button) img {
 @media (prefers-reduced-motion: reduce) {
   .product-slider .slider-container { transition: none; }
 }
+.dx-reasons {
+  width: 100%;
+  box-sizing: border-box;
+  max-width: 1160px;
+  margin: 0 auto;
+  padding: 36px 20px;
+  color: #231e19;
+}
+.dx-reasons h2 {
+  font: 400 clamp(30px, 4vw, 42px)/1.1 Georgia, serif;
+  letter-spacing: -.04em;
+  margin: 0 0 22px;
+}
+.dx-reasons ul {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(min(100%, 280px), 1fr));
+  gap: 16px 32px;
+  padding: 0;
+  margin: 0;
+}
+.dx-reasons li {
+  display: flex;
+  gap: 14px;
+  border-top: 1px solid #e7dfd5;
+  padding-top: 16px;
+}
+.dx-reasons svg { flex: none; color: #b62511; }
+.dx-reasons h3 { font: 600 17px/1.4 system-ui; margin: 0; }
+.dx-reasons li p { font: 400 14px/1.5 system-ui; color: #625950; margin: 4px 0 0; }
 </style>
