@@ -30,6 +30,7 @@ const {
   <h3 class="form-title">{title}</h3>
 
   <form id="enquiry-form" class="enquiry-form" data-source-page={sourcePage}>
+    {import.meta.env.PUBLIC_CF_PREVIEW === 'true' && <p>Preview only. Use sample details. Enquiries will not be sent.</p>}
     <div class="form-row">
       <div class="form-group">
         <label for="name">Name <span class="required">*</span></label>
@@ -332,6 +333,10 @@ const {
         return;
       }
       const phone = parsed.number;
+      if (document.documentElement.dataset.preview === 'cloudflare') {
+        showMessage('Preview validation passed. No enquiry was sent.', 'success');
+        return;
+      }
       const quantity = fields.get('quantity_quintals');
       const data = {
         ...Object.fromEntries(fields.entries()), name, phone,

@@ -171,7 +171,11 @@ import BaseLayout from '../layouts/BaseLayout.astro';
     window.addEventListener('pagehide', () => {
       if (credential) lock('Sign in again to manage reports.');
     });
-    initializeLogin();
+    if (document.documentElement.dataset.preview === 'cloudflare') {
+      lock('Preview only. Sign-in and publishing are disabled here.');
+    } else {
+      initializeLogin();
+    }
 
     async function reportRequest(path, body) {
       if (!credential) throw new Error('Sign in to manage reports.');

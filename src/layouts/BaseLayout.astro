@@ -9,10 +9,11 @@ interface Props {
 
 const { home = false, title, description, canonical = 'https://devikaexim.in' } = Astro.props;
 const API_URL = import.meta.env.PUBLIC_API_URL || '';
+const preview = import.meta.env.PUBLIC_CF_PREVIEW === 'true';
 ---
 
 <!DOCTYPE html>
-<html lang="en">
+<html lang="en" data-preview={preview ? 'cloudflare' : undefined}>
 <head>
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -63,7 +64,7 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
   }).replaceAll('<', '\\u003c')} />
 
   <!-- Google Tag Manager -->
-  <script is:inline>
+  {!preview && <script is:inline>
     (function (w, d, s, l, i) {
       w[l] = w[l] || [];
       w[l].push({
@@ -77,14 +78,14 @@ const API_URL = import.meta.env.PUBLIC_API_URL || '';
       j.src = 'https://www.googletagmanager.com/gtm.js?id=' + i + dl;
       f.parentNode.insertBefore(j, f);
     })(window, document, 'script', 'dataLayer', 'GTM-NTHMT6QT');
-  </script>
+  </script>}
   <!-- End Google Tag Manager -->
 </head>
 <body>
   <!-- Google Tag Manager (noscript) -->
-  <noscript>
+  {!preview && <noscript>
     <iframe src="https://www.googletagmanager.com/ns.html?id=GTM-NTHMT6QT" class="hidden-iframe"></iframe>
-  </noscript>
+  </noscript>}
   <!-- End Google Tag Manager (noscript) -->
 
   <!-- Site Header -->

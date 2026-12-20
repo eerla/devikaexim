@@ -2,6 +2,9 @@
 assets/archive
 node_modules
 dist
+dist-cloudflare-preview/
+.wrangler/
+.dev.vars*
 .astro
 .DS_Store
 *.log

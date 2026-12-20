@@ -3,7 +3,8 @@ import { readFileSync, readdirSync } from 'node:fs';
 import assert from 'node:assert/strict';
 
 const origin = 'https://devikaexim.in';
-const read = file => readFileSync('dist/' + file, 'utf8');
+const directory = process.env.PUBLIC_CF_PREVIEW === 'true' ? 'dist-cloudflare-preview' : 'dist';
+const read = file => readFileSync(directory + '/' + file, 'utf8');
 const urls = [...read('sitemap.xml').matchAll(/<loc>([^<]+)<\/loc>/g)].map(m => m[1]);
 assert.equal(new Set(urls).size, urls.length, 'Duplicate sitemap URL');
 const robots = read('robots.txt');
@@ -11,7 +12,7 @@ assert(robots.includes('Sitemap: ' + origin + '/sitemap.xml'));
 assert.match(robots, /^User-agent: \*$/m);
 assert.match(robots, /^Allow: \/$/m);
 const blocked = [...robots.matchAll(/^Disallow: (\S+)/gm)].map(m => m[1]);
-const files = readdirSync('dist').filter(name => name.endsWith('.html'));
+const files = readdirSync(directory).filter(name => name.endsWith('.html'));
 const ids = new Map(), links = [], titles = new Set();
 for (const file of files) {
   const path = file === 'index.html' ? '/' : '/' + file;
@@ -55,7 +56,7 @@ for (const file of files) {
   }
 }
 assert.equal(urls.length, files.length - 1);
-const assets = new Set(readdirSync('dist', {recursive:true}).map(f => f.replaceAll('\\', '/')));
+const assets = new Set(readdirSync(directory, {recursive:true}).map(f => f.replaceAll('\\', '/')));
 for (const [from, url] of links) {
   if (url.origin !== origin) continue;
   const path = decodeURIComponent(url.pathname);
