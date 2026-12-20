@@ -13,6 +13,15 @@ assert.match(robots, /^Allow: \/$/m);
 const blocked = [...robots.matchAll(/^Disallow: (\S+)/gm)].map(m => m[1]);
 const files = readdirSync('dist').filter(name => name.endsWith('.html'));
 const ids = new Map(), links = [], titles = new Set();
+const catalogue = new Set(), breadcrumbs = new Set();
+// This is a quote-only catalogue. Market rates are not retail offers.
+function checkSchema(value, file) {
+  if (!value || typeof value !== 'object') return;
+  for (const type of [value['@type']].flat()) {
+    assert(!['Product', 'Offer', 'AggregateOffer'].includes(type), file + ' unexpected ' + type);
+  }
+  for (const child of Object.values(value)) checkSchema(child, file);
+}
 for (const file of files) {
   const path = file === 'index.html' ? '/' : '/' + file;
   const url = origin + path;
@@ -44,7 +53,25 @@ for (const file of files) {
   titles.add(title);
   assert.equal(nodes.filter(n => n.tag === 'h1').length, 1, file);
   for (const node of nodes) {
-    if (node.type === 'application/ld+json') JSON.parse(node.content);
+    if (node.type === 'application/ld+json') {
+      const schema = JSON.parse(node.content);
+      checkSchema(schema, file);
+      if (schema['@type'] === 'BreadcrumbList' && schema.itemListElement.at(-1)?.item === url) {
+        breadcrumbs.add(url);
+      }
+      if (file === 'products.html' && schema['@type'] === 'ItemList') {
+        const cards = nodes.filter(n => n.tag === 'article' && 'data-category' in n);
+        assert.equal(schema.numberOfItems, cards.length);
+        assert.equal(schema.itemListElement.length, cards.length);
+        schema.itemListElement.forEach((item, i) => {
+          assert.equal(item['@type'], 'ListItem');
+          assert.equal(item.position, i + 1);
+          assert(nodes.some(n => n.tag === 'a' && n.content === item.name && new URL(n.href, url).href === item.url), item.url);
+          assert(!catalogue.has(item.url), item.url);
+          catalogue.add(item.url);
+        });
+      }
+    }
     for (const ref of [node.href, node.src, ...((node.srcset || '').split(',').map(s => s.trim().split(' ')[0]))]) {
       if (ref) links.push([file, new URL(ref, url)]);
     }
@@ -55,6 +82,8 @@ for (const file of files) {
   }
 }
 assert.equal(urls.length, files.length - 1);
+assert(catalogue.size, 'Missing catalogue ItemList');
+for (const url of catalogue) assert(breadcrumbs.has(url), 'Missing product breadcrumb for ' + url);
 const assets = new Set(readdirSync('dist', {recursive:true}).map(f => f.replaceAll('\\', '/')));
 for (const [from, url] of links) {
   if (url.origin !== origin) continue;

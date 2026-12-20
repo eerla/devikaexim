@@ -18,24 +18,6 @@ export function getStaticPaths() {
 
 const data = Astro.props;
 
-const productSchema = {
-  "@context": "https://schema.org",
-  "@type": "Product",
-  name: data.variety,
-  description: data.description,
-  url: data.canonical,
-  image: data.images.map(path => new URL(path, data.canonical).href),
-  brand: {
-    "@type": "Brand",
-    name: "Devika Exim"
-  },
-  additionalProperty: data.features.map((f) => ({
-    "@type": "PropertyValue",
-    name: f.feature,
-    value: f.value
-  }))
-};
-
 const breadcrumbSchema = {
   "@context": "https://schema.org",
   "@type": "BreadcrumbList",
@@ -68,6 +50,5 @@ const breadcrumbSchema = {
   canonical={data.canonical}
 >
   <VarietyDetails {...data} slug={Astro.params.slug} />
-  <script type="application/ld+json" is:inline set:html={JSON.stringify(productSchema)} />
   <script type="application/ld+json" is:inline set:html={JSON.stringify(breadcrumbSchema)} />
 </BaseLayout>
